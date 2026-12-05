@@ -1,0 +1,41 @@
+part of 'app_pages.dart';
+
+abstract class AppRoutes {
+  AppRoutes._();
+  static const String home = '/home';
+  static const String profile = '/profile';
+  static const String loanSimulation = '/loan-simulation';
+  static const String loanResult = '/loan-result';
+  static const String loanList = '/pinjaman';
+  static const String loanDetail = '/pinjaman-detail';
+  static const String pembiayaanSimulasi = '/kredit-barang-simulasi';
+  static const String pembiayaanAjukan = '/kredit-barang-ajukan';
+  static const String pembiayaanDetail = '/kredit-barang-detail';
+  static const String simpanan = '/simpanan';
+  static const String simpananDetail = '/simpanan-detail';
+  static const String tarikDana = '/tarik-dana';
+  static const String setoranRutin = '/setoran-rutin';
+  static const String pengajuanSaya = '/pengajuan-saya';
+  static const String pengajuanDetail = '/pengajuan-detail';
+  static const String transaksi = '/transaksi';
+  static const String transaksiDetail = '/transaksi-detail';
+  static const String notification = '/notification';
+  static const String notificationDetail = '/notification-detail';
+  static const String personalDetail = '/personal-detail';
+  static const String editPersonal = '/edit-personal';
+  static const String memberCard = '/member-card';
+  static const String security = '/security';
+  static const String transactionPin = '/transaction-pin';
+  static const String onboarding = '/onboarding';
+  static const String login = '/login';
+  static const String register = '/register';
+  static const String otp = '/otp';
+  static const String createPassword = '/create-password';
+  static const String completeProfile = '/complete-profile';
+  static const String bankAccount = '/bank-account';
+  static const String termsAgreement = '/terms-agreement';
+  static const String forgotPassword = '/forgot-password';
+  static const String resetOtp = '/reset-otp';
+  static const String newPassword = '/new-password';
+  static const String passwordSuccess = '/password-success';
+}
