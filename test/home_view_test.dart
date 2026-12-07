@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
@@ -70,7 +71,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1)); // hitung-naik & bar selesai
     }
 
-    testWidgets('total, tiga jenis, persen, dan tanggal pembaruan', (tester) async {
+    testWidgets('total, tiga jenis, dan persen; tanpa chip jumlah jenis dan tanggal pembaruan', (tester) async {
       final body = _saldo({'Pokok': 500000, 'Wajib': 150000, 'Sukarela': 100000});
       await pumpSheet(tester, SaldoSummary.fromJson((body['data'] as List).cast<Map<String, dynamic>>(), body['meta'] as Map<String, dynamic>));
 
@@ -82,8 +83,9 @@ void main() {
       expect(find.text('67%'), findsOneWidget); // 500/750
       expect(find.text('20%'), findsOneWidget);
       expect(find.text('13%'), findsOneWidget);
-      expect(find.text('3 jenis simpanan aktif'), findsOneWidget);
-      expect(find.text('Diperbarui 29 Sep 2026'), findsOneWidget);
+      // Dihapus atas permintaan pengguna (2026-12-05), walau datanya ada.
+      expect(find.textContaining('jenis simpanan aktif'), findsNothing);
+      expect(find.textContaining('Diperbarui'), findsNothing);
       expect(find.text('Belum ada saldo simpanan.'), findsNothing);
     });
 
@@ -188,6 +190,7 @@ void main() {
       await settle(tester);
 
       expect(find.textContaining('Gagal memuat saldo'), findsOneWidget);
+      expect(find.byTooltip('Sembunyikan saldo'), findsNothing); // mata hanya bila ada saldo
 
       fail = false;
       await tester.tap(find.text('Total saldo simpanan'));
@@ -262,6 +265,97 @@ void main() {
       await pumpHome(tester, c);
       await settle(tester);
       expect(find.text('2'), findsNothing);
+    });
+
+    testWidgets('header hanya nama dan role · NIPY: tanpa "Selamat Datang" dan tanpa centang biru', (tester) async {
+      final api = buildApi(storage, homeRouter());
+      final c = Get.put(_ctrl(api));
+      await pumpHome(tester, c);
+      await settle(tester);
+
+      expect(find.text('User Baru'), findsOneWidget);
+      expect(c.profile.value?.isVerified, isTrue); // dulu memunculkan centang
+      expect(find.text('Selamat Datang'), findsNothing);
+      expect(
+        find.byWidgetPredicate((w) =>
+            w is SvgPicture &&
+            w.bytesLoader is SvgAssetLoader &&
+            (w.bytesLoader as SvgAssetLoader).assetName.contains('seal_check')),
+        findsNothing,
+      );
+    });
+  });
+
+  group('Sembunyikan saldo', () {
+    Handler saldo150k() => homeRouter(saldo: (_) async => jsonResponse(200, _saldo({'Pokok': 150000})));
+
+    test('penyimpanan: bawaan tampil, tersimpan, dan tidak ikut terhapus saat logout', () async {
+      expect(storage.hideSaldo, isFalse);
+      await storage.saveHideSaldo(true);
+      await storage.clear();
+      expect(storage.hasSession, isFalse);
+      expect(storage.hideSaldo, isTrue);
+    });
+
+    testWidgets('tombol mata menyamarkan nominal dan menyimpan pilihan, tanpa membuka rincian', (tester) async {
+      final c = Get.put(_ctrl(buildApi(storage, saldo150k())));
+      await pumpHome(tester, c);
+      await settle(tester);
+      expect(find.text('Rp. 150.000'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Sembunyikan saldo'));
+      await settle(tester);
+      expect(find.text('Rp. 150.000'), findsNothing);
+      expect(find.text('Rp. ••••••'), findsOneWidget);
+      expect(storage.hideSaldo, isTrue);
+      expect(find.text('Rincian Simpanan'), findsNothing); // ketuk mata ≠ ketuk kartu
+
+      await tester.tap(find.byTooltip('Tampilkan saldo'));
+      await settle(tester);
+      expect(find.text('Rp. 150.000'), findsOneWidget);
+      expect(find.text('Rp. ••••••'), findsNothing);
+      expect(storage.hideSaldo, isFalse);
+    });
+
+    testWidgets('pilihan tersimpan dipakai saat Home dibuka; ketuk kartu tetap membuka rincian', (tester) async {
+      await storage.saveHideSaldo(true);
+      final c = Get.put(_ctrl(buildApi(storage, saldo150k())));
+      await pumpHome(tester, c);
+      await settle(tester);
+
+      expect(find.text('Rp. ••••••'), findsOneWidget);
+      expect(find.text('Rp. 150.000'), findsNothing);
+      expect(find.byTooltip('Tampilkan saldo'), findsOneWidget);
+
+      await tester.tap(find.text('Total saldo simpanan'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Rincian Simpanan'), findsOneWidget);
+      expect(find.text('Rp. 150.000'), findsWidgets); // rincian sengaja menampilkan nominal
+    });
+
+    testWidgets('layar 320 dan teks besar: nama panjang + saldo besar tidak overflow', (tester) async {
+      tester.view.physicalSize = const Size(320, 1400);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      final profile = Map<String, dynamic>.from(profileJson);
+      profile['data'] = {
+        ...(profileJson['data'] as Map),
+        'nama_lengkap': 'Anggota Dengan Nama Lengkap Yang Sangat Panjang Sekali',
+      };
+      Get.put(_ctrl(buildApi(storage, homeRouter(
+        profile: (_) async => jsonResponse(200, profile),
+        saldo: (_) async => jsonResponse(200, _saldo({'Pokok': 9999999999999})),
+      ))));
+      await tester.pumpWidget(GetMaterialApp(home: HomeView()));
+      await settle(tester);
+
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('9.999.999.999.999'), findsOneWidget);
+      expect(find.byTooltip('Sembunyikan saldo'), findsOneWidget);
     });
   });
 }

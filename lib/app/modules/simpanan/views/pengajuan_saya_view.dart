@@ -13,6 +13,7 @@ import '../../../core/theme/text_styles.dart';
 import '../../../core/utils/app_utils.dart';
 import '../controllers/pengajuan_saya_controller.dart';
 import '../models/pengajuan.dart';
+import '../utils/pengajuan_display.dart';
 
 /// Daftar pengajuan penarikan dan setoran milik anggota.
 class PengajuanSayaView extends GetView<PengajuanSayaController> {
@@ -22,7 +23,7 @@ class PengajuanSayaView extends GetView<PengajuanSayaController> {
   Widget build(BuildContext context) {
     final c = controller;
     return Scaffold(
-      backgroundColor: AppColors.pageTint,
+      backgroundColor: AppColors.surface,
       appBar: const PageHeader(title: 'Pengajuan Saya'),
       body: Column(
         children: [
@@ -99,11 +100,25 @@ class PengajuanSayaView extends GetView<PengajuanSayaController> {
     }
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
       children: [
-        for (final item in c.items) ...[
-          _Card(item: item, onTap: () => c.open(item)),
-          const SizedBox(height: 12),
+        for (final (month, items) in groupByMonth(c.items.toList())) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 12, bottom: 8),
+            child: Semantics(
+              header: true,
+              child: Text(
+                month,
+                style: AppTextStyles.poppinsBodyMedium.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ),
+          ),
+          for (final item in items) ...[
+            _Card(item: item, onTap: () => c.open(item)),
+            const SizedBox(height: 8),
+          ],
         ],
         if (c.hasMore.value)
           Center(
@@ -132,6 +147,8 @@ String? statusOf(Pengajuan item) => switch (item) {
   PengajuanTarik() => item.status,
 };
 
+/// Satu pengajuan: ikon jenis, nama simpanan, rekening/kategori, status
+/// beserta tanggal terakhir diperbarui, dan nominal di kanan.
 class _Card extends StatelessWidget {
   const _Card({required this.item, required this.onTap});
 
@@ -143,51 +160,105 @@ class _Card extends StatelessWidget {
     final muted = AppTextStyles.poppinsCaption.copyWith(
       color: AppColors.textSecondary,
     );
-    final suffix = item is PengajuanSetoran ? ' / bulan' : '';
+    final item = this.item;
+    final isSetoran = item is PengajuanSetoran;
+    final subtitle = switch (item) {
+      PengajuanTarik() =>
+        rekeningLabel(item.namaBank, item.noRekening) ?? item.jenis?.kategori,
+      PengajuanSetoran() => item.jenis?.kategori,
+    };
+    final date = item.updatedAt ?? item.createdAt;
+    final radius = BorderRadius.circular(10);
+
     return Material(
       color: AppColors.surface,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: radius,
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: radius,
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: radius,
             border: Border.all(color: AppColors.listDivider),
           ),
-          child: Column(
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      item.jenisLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.poppinsBodyMedium,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 140),
-                    child: StatusBadge.fromStatus(statusOf(item)),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  '${AppUtils.formatRupiah(item.nominal)}$suffix',
-                  style: AppTextStyles.poppinsHeading3,
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: AppColors.alertBackground,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(
+                  isSetoran
+                      ? Icons.autorenew_rounded
+                      : Icons.north_east_rounded,
+                  size: 20,
+                  color: AppColors.primary,
                 ),
               ),
-              const SizedBox(height: 2),
-              Text(
-                'Diajukan ${AppUtils.formatDate(item.createdAt)}',
-                style: muted,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.jenis?.nama ?? item.jenisLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.poppinsBodySemiBold,
+                    ),
+                    if (subtitle != null)
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: muted,
+                      ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 6,
+                      children: [
+                        // Status cukup teks berwarna (tanpa titik penanda).
+                        Text(
+                          statusOf(item) ?? 'Tidak diketahui',
+                          style: AppTextStyles.poppinsCaption.copyWith(
+                            color: BadgeTone.fromStatus(
+                              statusOf(item),
+                            ).foreground,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        if (date != null)
+                          Text('· ${AppUtils.formatDate(date)}', style: muted),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 130),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        AppUtils.formatRupiah(item.nominal),
+                        style: AppTextStyles.poppinsBodySemiBold.copyWith(
+                          fontSize: 15,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    if (isSetoran) Text('/ bulan', style: muted),
+                  ],
+                ),
               ),
             ],
           ),

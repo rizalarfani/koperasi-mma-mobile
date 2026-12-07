@@ -158,6 +158,13 @@ void main() {
       expect(RupiahInputFormatter.parse(''), isNull);
       expect(RupiahInputFormatter.parse('abc'), isNull);
     });
+    test('format sama dengan hasil mengetik', () {
+      expect(RupiahInputFormatter.format(0), '0');
+      expect(RupiahInputFormatter.format(999), '999');
+      expect(RupiahInputFormatter.format(200000), '200.000');
+      expect(RupiahInputFormatter.format(1000000), fmt('1000000').text);
+      expect(RupiahInputFormatter.parse(RupiahInputFormatter.format(123456789)), 123456789);
+    });
   });
 
   group('LoanSimulationController.submit', () {

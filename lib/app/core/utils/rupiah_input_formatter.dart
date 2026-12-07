@@ -10,6 +10,18 @@ class RupiahInputFormatter extends TextInputFormatter {
     return digits.isEmpty ? null : int.parse(digits);
   }
 
+  /// `200000` → `"200.000"` (tanpa "Rp"), sama dengan hasil mengetik.
+  static String format(int value) => _group(value.abs().toString());
+
+  static String _group(String digits) {
+    final buf = StringBuffer();
+    for (var i = 0; i < digits.length; i++) {
+      if (i > 0 && (digits.length - i) % 3 == 0) buf.write('.');
+      buf.write(digits[i]);
+    }
+    return buf.toString();
+  }
+
   @override
   TextEditingValue formatEditUpdate(
     TextEditingValue oldValue,
@@ -18,12 +30,7 @@ class RupiahInputFormatter extends TextInputFormatter {
     var digits = newValue.text.replaceAll(RegExp(r'[^0-9]'), '');
     if (digits.length > maxDigits) digits = digits.substring(0, maxDigits);
     digits = digits.replaceFirst(RegExp(r'^0+(?=\d)'), '');
-    final buf = StringBuffer();
-    for (var i = 0; i < digits.length; i++) {
-      if (i > 0 && (digits.length - i) % 3 == 0) buf.write('.');
-      buf.write(digits[i]);
-    }
-    final text = buf.toString();
+    final text = _group(digits);
     return TextEditingValue(
       text: text,
       selection: TextSelection.collapsed(offset: text.length),

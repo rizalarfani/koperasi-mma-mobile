@@ -63,6 +63,10 @@ class JenisSimpanan {
     'Desember',
   ];
 
+  /// Nama bulan (1–12) dalam bahasa Indonesia; di luar itu `-`.
+  static String namaBulan(int month) =>
+      month >= 1 && month <= 12 ? _bulan[month - 1] : '-';
+
   /// Penjelasan batasan penarikan; `null` bila bebas.
   String? get withdrawRule {
     if (bisaDitarikKapanSaja != false) return null;

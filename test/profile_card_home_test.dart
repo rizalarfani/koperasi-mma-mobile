@@ -391,7 +391,7 @@ void main() {
             'error': {'code': 'X', 'message': 'Saldo gagal'},
           }),
         );
-        Get.put(SimpananController(service: api.simpanan));
+        Get.put(SimpananController(simpanan: api.simpanan, session: api.sessionService()));
         await tester.pumpWidget(
           appWithStubs(const SimpananView(), targets.values.toList()),
         );

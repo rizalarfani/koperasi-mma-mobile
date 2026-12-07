@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/components/maroon_pattern.dart';
 import '../../../../core/components/sheet_close_button.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/text_styles.dart';
@@ -21,7 +22,6 @@ class SaldoDetailSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final rows = summary.rows;
     final total = summary.total;
-    final updated = summary.lastUpdated;
 
     return Container(
       constraints: BoxConstraints(
@@ -77,10 +77,7 @@ class SaldoDetailSheet extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 18),
-              _TotalHero(
-                total: total,
-                jenisAktif: rows.where((r) => r.saldo > 0).length,
-              ),
+              _TotalHero(total: total),
               const SizedBox(height: 22),
               _CompositionBar(rows: rows, total: total),
               const SizedBox(height: 22),
@@ -93,17 +90,6 @@ class SaldoDetailSheet extends StatelessWidget {
                 Center(
                   child: Text(
                     'Belum ada saldo simpanan.',
-                    style: AppTextStyles.poppinsCaption.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ),
-              ],
-              if (updated != null) ...[
-                const SizedBox(height: 18),
-                Center(
-                  child: Text(
-                    'Diperbarui ${AppUtils.formatDate(updated)}',
                     style: AppTextStyles.poppinsCaption.copyWith(
                       color: AppColors.textSecondary,
                     ),
@@ -143,77 +129,79 @@ class SaldoDetailSheet extends StatelessWidget {
       ),
     };
 
+/// Ornamen kecil di kanan atas, di atas baris nominal, agar tidak menimpa
+/// angka yang panjang.
+const _cardPattern = MaroonPatternPainter(
+  plane: Offset(-36, 24),
+  triangle: Offset(-108, 16),
+  dashes: Offset(-78, 32),
+  dot: Offset(-14, -14),
+  planeSize: 10,
+  triangleSize: 4,
+  bandTop: 0.58,
+  bandBottom: 0.82,
+);
+
 class _TotalHero extends StatelessWidget {
-  const _TotalHero({required this.total, required this.jenisAktif});
+  const _TotalHero({required this.total});
 
   final double total;
-  final int jenisAktif;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
-      decoration: BoxDecoration(
-        color: AppColors.primary, // marun polos
-        borderRadius: BorderRadius.circular(20),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      // Ornamen senada dengan header Home.
+      child: MaroonPattern(
+        painter: _cardPattern,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 22),
+          child: SizedBox(width: double.infinity, child: _content()),
+        ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.account_balance_wallet_outlined,
-                size: 16,
-                color: Colors.white70,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                'Total saldo simpanan',
-                style: AppTextStyles.poppinsCaption.copyWith(
-                  color: Colors.white70,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          TweenAnimationBuilder<double>(
-            tween: Tween(begin: 0, end: total),
-            duration: const Duration(milliseconds: 800),
-            curve: Curves.easeOutCubic,
-            builder: (_, value, _) => FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                AppUtils.formatRupiah(value),
-                style: AppTextStyles.poppinsHeading.copyWith(
-                  color: Colors.white,
-                  fontSize: 30,
-                  fontWeight: FontWeight.w700,
-                  height: 1.2,
-                ),
-              ),
+    );
+  }
+
+  Widget _content() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Icon(
+              Icons.account_balance_wallet_outlined,
+              size: 16,
+              color: Colors.white70,
             ),
-          ),
-          if (jenisAktif > 0) ...[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(
-                '$jenisAktif jenis simpanan aktif',
-                style: AppTextStyles.poppinsCaption.copyWith(
-                  color: Colors.white,
-                ),
+            const SizedBox(width: 6),
+            Text(
+              'Total saldo simpanan',
+              style: AppTextStyles.poppinsCaption.copyWith(
+                color: Colors.white70,
               ),
             ),
           ],
-        ],
-      ),
+        ),
+        const SizedBox(height: 8),
+        TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: total),
+          duration: const Duration(milliseconds: 800),
+          curve: Curves.easeOutCubic,
+          builder: (_, value, _) => FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              AppUtils.formatRupiah(value),
+              style: AppTextStyles.poppinsHeading.copyWith(
+                color: Colors.white,
+                fontSize: 30,
+                fontWeight: FontWeight.w700,
+                height: 1.2,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

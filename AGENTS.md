@@ -26,14 +26,14 @@ lib/app/
   data/network/            ApiClient (http, refresh token, multipart), ApiConstants, ApiResponse
   data/local/              SessionStorage (get_storage)
   services/                satu file per domain: auth_, registration_, user_, simpanan_, master_, loan_,
-                           pembiayaan_service + session_service (profil di memori, dipakai bersama)
+                           pembiayaan_service + session_service (profil di memori dan pilihan "sembunyikan saldo", dipakai bersama)
   modules/<fitur>/         bindings/ controllers/ views/ (+ widgets/) models/ dto/ utils/
   routes/                  app_pages.dart (app_routes.dart adalah `part`-nya)
 ```
 
 - Arah dependensi: UI (`modules`) → `services` → `data`. `core` boleh dipakai semua, tetapi **tidak boleh mengimpor `modules`**.
 - Tidak ada lapisan domain, use case, atau repository. Itu keputusan sadar (hanya belasan endpoint, logika tipis); jangan menambahnya tanpa bertanya.
-- Modul dijaga sedikit: seluruh registrasi di `modules/register/`, lupa password di `modules/forgot_password/`. Tab Simpan di `modules/simpanan/`, tab Transaksi di `modules/transaksi/`; tab Pinjam dan detailnya ada di `modules/loan/`. Jangan membuat modul atau folder baru tanpa bertanya.
+- Modul dijaga sedikit: seluruh registrasi di `modules/register/`, lupa password di `modules/forgot_password/`. Tab Simpan di `modules/simpanan/`, tab Transaksi di `modules/transaksi/`; tab Pinjam dan detailnya ada di `modules/loan/`; layar PIN transaksi di `modules/pin_entry/`. Jangan membuat modul atau folder baru tanpa bertanya.
 
 ## Konvensi kode
 
@@ -44,10 +44,15 @@ lib/app/
 5. **Loading.** Shimmer (`core/components/app_shimmer.dart`) untuk memuat data; `AppUtils.runWithLoading` (overlay) untuk aksi simpan/kirim. Navigasi dilakukan setelah overlay tertutup.
 6. **Notifikasi.** Hanya lewat `AppUtils.showSuccess` (gaya bawaan, hitam, **jangan hijau**), `showError` (merah), `showWarning` (oranye). Jangan memakai `Get.snackbar` atau memanggil `Fluttertoast` langsung. Android 12+ memotong toast bawaan di 2 baris, jadi pesan sukses dibuat singkat.
 7. **UI.** Pakai ulang `core/components/*`, `AppColors`, `AppTextStyles`. Konstanta bersama di `core/constants/`. Warna teks dan garis input dijaga kontrasnya oleh `test/ui_foundation_test.dart`; teks minimal 12px (kecuali gambar kartu anggota dan layar notifikasi).
-   - **Aksi ber-PIN:** `PinConfirmSheet` + `PinConfirmMixin` (galat PIN ke kolom, tombol "Atur PIN"). Alurnya selalu isi → ringkasan + PIN → hasil.
-   - **Lampiran foto:** `PhotoAttachments` + `PhotoAttachmentMixin` (maks. 5, 10 MB, field `dokumen`).
+   - **Aksi ber-PIN:** form → `ConfirmSheet` (angka utama + ringkasan, tombol "Lanjutkan", tanpa kolom PIN) → layar PIN `modules/pin_entry/` lewat `PinEntryController.open(PinRequest(description:, submit: (pin) => ...))` → hasil. Layar PIN memakai keypad sendiri dan mengirim otomatis di digit ke-6. PIN salah/belum diatur tampil di layar PIN (dengan tombol "Atur PIN"); galat lain → toast dan layar ditutup dengan hasil `null`. Controller alur menyediakan `review()` (buka lembar), `confirm()` (buka layar PIN, lalu navigasi), dan `submitWithPin(pin)` (bangun DTO + kirim). Di tes, pakai `test/helpers/pin_keypad.dart` (`pinEntryPage()`, `enterPin`).
+   - **Lampiran foto:** `PhotoAttachments` + `PhotoAttachmentMixin` (maks. 5, 10 MB, field `dokumen`). Kotak putus-putus "Tambah foto" membuka pilihan galeri/kamera dan sudah memuat keterangan batas, jadi jangan menambah teks batas lagi di layar.
+   - **Nominal rupiah:** `AmountField` (angka besar bergaris bawah, awalan "Rp", badge nominal cepat). Pilihan terpilih (kartu pilihan, badge) memakai marun penuh dengan teks putih, bukan latar transparan/krem.
+   - **Pilihan tunggal (pengganti dropdown):** `ChoiceCard` (ikon, judul, keterangan singkat, tanda pilih). Jangan memasukkan angka seperti saldo ke keterangannya (tulisan kecil); tampilkan besar di luar kartu. `AmountField` punya `maxPreset` (badge "Semua" = nilai batas) dan `helperText` (mis. "Maksimal Rp …", digantikan galat bila ada). Form Tarik Dana memakainya: aturan bulan penarikan simpanan terpilih (`SumberTarik.aturan(bulan)`) tampil sebelum nominal diisi, hijau bila bulan ini boleh dan oranye bila belum (tombol Lanjutkan nonaktif).
    - **Daftar bertahap:** turunkan `PagedListController`. **Proses pengajuan:** `ProcessTracker`; jangan menampilkan tanggal atau langkah yang tidak dikirim server.
+   - **Aksi sulit dibatalkan** (hentikan setoran, batalkan pengajuan): tombol kecil di kartu "Kelola" di akhir isi halaman (bukan bilah bawah, bukan tombol selebar layar) → `SlideConfirmSheet` (akibat dijelaskan, tombol aman besar, lalu `SlideToConfirm`: harus digeser penuh, ketukan tidak cukup; pembaca layar mengaktifkannya lewat ketuk semantik). Warna marun saja, bukan merah. `ConfirmDialog` hanya untuk konfirmasi ringan.
+   - **Detail pinjaman dan kredit barang:** hero marun (`LoanHero`) lalu `LoanDetailTabs` (segmen "Ringkasan" | "Jadwal"; awal di Ringkasan, pilihan tab hanya state tampilan). Tab Jadwal (`InstallmentSchedule`) berupa satu kartu berisi baris datar per angsuran (penanda lunas/terlambat/berikutnya, nominal), diketuk untuk melihat pokok dan bunga; jangan kembali ke satu kartu besar per angsuran.
    - Lainnya: `EmptyState`, `ConfirmDialog` (tombol berupa kata kerja), `SegmentedSwitch`, `SheetCloseButton`.
+   - **Latar marun berornamen:** `MaroonPattern` + `MaroonPatternPainter` (gradasi, pita bergaris miring, pesawat kertas, segitiga krem, "///", titik; posisi ornamen diatur pemakai). Dipakai header Home, kartu total di rincian saldo, dan tab Simpan serta Pinjam lewat `MaroonTabHeader` (tanpa lengkung; judul + isi opsional; kartu putih `ActionCard` menjorok ke bawah `MaroonTabHeader.overlap` px dengan `Transform.translate` pada isi di bawah header; tinggi minimal 192, tab Pinjam 150). Tab Transaksi masih memakai `TabPageHeader`.
 8. **Bahasa.** Teks UI, pesan error, dan komentar memakai **Bahasa Indonesia**. Nama field API (snake_case) dipetakan ke camelCase di Dart.
 9. **Keamanan.** Jangan me-log atau menyimpan password, PIN, atau token. `registration_token` hanya di memori (lewat `RegistrationData` dan `Get.arguments`).
 

@@ -36,7 +36,6 @@ class AppColors {
   static const shimmerHighlight = Color(0xFFF8F5F6); // Placeholder loading (kilau)
   static const avatarBackground = Color(0xFFF4D9D9); // Latar foto profil
   static const sheetBarrier = Color(0x661E1019); // Latar gelap lembar bawah
-  static const pageTint = Color(0xFFFBF5F6); // Latar halaman detail
   static const onDarkWarning = Color(0xFFFFD27A); // Peringatan di atas marun
 
   // 1.4 Feedback & Status Colors

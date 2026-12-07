@@ -1,21 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import '../../../core/components/pin_confirm_sheet.dart';
+import '../../../core/components/confirm_sheet.dart';
 import '../../../core/errors/api_exception.dart';
 import '../../../core/utils/app_utils.dart';
 import '../../../core/utils/photo_attachment_mixin.dart';
-import '../../../core/utils/pin_confirm_mixin.dart';
 import '../../../core/utils/rupiah_input_formatter.dart';
 import '../../../routes/app_pages.dart';
 import '../../../services/simpanan_service.dart';
+import '../../pin_entry/controllers/pin_entry_controller.dart';
+import '../../pin_entry/models/pin_request.dart';
 import '../dto/pengajuan_setoran_dto.dart';
 import '../models/jenis_simpanan.dart';
+import '../models/pengajuan.dart';
 import '../views/setoran_rutin_view.dart' show SetoranConfirmSheet;
 
 /// Form pengajuan setoran rutin bulanan (simpanan Sukarela / Khusus).
-class SetoranRutinController extends GetxController
-    with PinConfirmMixin, PhotoAttachmentMixin {
+class SetoranRutinController extends GetxController with PhotoAttachmentMixin {
   /// [pickImage] bisa diganti di tes; bawaannya membuka kamera/galeri.
   SetoranRutinController({required this.service, PhotoPicker? pickImage})
     : photoPicker = pickImage ?? PhotoAttachmentMixin.defaultPicker;
@@ -61,9 +62,11 @@ class SetoranRutinController extends GetxController
     }
   }
 
-  void select(String? label) {
-    final match = options.firstWhereOrNull((j) => j.label == label);
-    if (match != null) selected.value = match;
+  /// Nominal cepat di bawah kolom setoran per bulan.
+  static const presets = [100000, 200000, 500000, 1000000];
+
+  void select(JenisSimpanan jenis) {
+    if (options.contains(jenis)) selected.value = jenis;
   }
 
   void onAmountChanged(String text) {
@@ -79,40 +82,43 @@ class SetoranRutinController extends GetxController
     return amountError.value == null && selected.value != null;
   }
 
+  /// "Lanjutkan" di form: buka lembar konfirmasi.
   void review() {
     if (!validateAmount()) return;
     FocusManager.instance.primaryFocus?.unfocus();
-    pinC.clear();
-    pinError.value = null;
-    PinConfirmSheet.show(SetoranConfirmSheet(controller: this));
+    ConfirmSheet.show(SetoranConfirmSheet(controller: this));
   }
 
-  Future<void> submit() async {
-    if (!validateAmount() || !validatePin()) return;
-    final uuid = selected.value?.uuid;
-    final value = amount.value;
-    if (uuid == null || value == null) return;
-    FocusManager.instance.primaryFocus?.unfocus();
-
-    final dto = PengajuanSetoranDto(
-      jenisUuid: uuid,
-      nominalPerBulan: value,
-      pin: pinC.text,
-      keterangan: noteC.text,
-      dokumen: photoFiles(),
+  /// "Lanjutkan" di lembar konfirmasi: layar PIN mengirim pengajuan.
+  /// Sukses → lembar ditutup, toast, form diganti detail pengajuan.
+  Future<void> confirm() async {
+    if (!validateAmount()) return;
+    final created = await PinEntryController.open(
+      PinRequest<PengajuanSetoran>(
+        description:
+            'Ajukan setoran ${AppUtils.formatRupiah(amount.value)} / bulan',
+        loadingMessage: 'Mengirim pengajuan...',
+        errorTitle: 'Pengajuan gagal',
+        submit: submitWithPin,
+      ),
     );
-    final created = await runPinAction(
-      () => service.submitSetoran(dto),
-      message: 'Mengirim pengajuan...',
-      errorTitle: 'Pengajuan gagal',
-    );
-    if (created == null) return;
+    if (created == null) return; // dibatalkan atau gagal
 
-    pinC.clear();
-    Get.until((route) => route is PageRoute);
+    Get.until((route) => route is PageRoute); // tutup lembar konfirmasi
     AppUtils.showSuccess('Pengajuan setoran terkirim');
     Get.offNamed(AppRoutes.pengajuanDetail, arguments: created);
   }
+
+  /// Dipanggil layar PIN. Hanya setelah [confirm] memvalidasi isian.
+  Future<PengajuanSetoran> submitWithPin(String pin) => service.submitSetoran(
+    PengajuanSetoranDto(
+      jenisUuid: selected.value!.uuid!,
+      nominalPerBulan: amount.value!,
+      pin: pin,
+      keterangan: noteC.text,
+      dokumen: photoFiles(),
+    ),
+  );
 
   @override
   void onClose() {

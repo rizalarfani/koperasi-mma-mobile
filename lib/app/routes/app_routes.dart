@@ -26,6 +26,7 @@ abstract class AppRoutes {
   static const String memberCard = '/member-card';
   static const String security = '/security';
   static const String transactionPin = '/transaction-pin';
+  static const String pinEntry = '/pin-entry';
   static const String onboarding = '/onboarding';
   static const String login = '/login';
   static const String register = '/register';

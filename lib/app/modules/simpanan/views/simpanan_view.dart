@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:get/get.dart';
+import '../../../core/components/action_card.dart';
 import '../../../core/components/app_bottom_nav.dart';
 import '../../../core/components/app_shimmer.dart';
 import '../../../core/components/error_retry_view.dart';
-import '../../../core/components/tab_page_header.dart';
+import '../../../core/components/maroon_tab_header.dart';
+import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/text_styles.dart';
 import '../../../core/utils/app_utils.dart';
@@ -23,10 +26,12 @@ IconData kategoriIcon(String kategori) => switch (kategori.toLowerCase()) {
   'pokok' => Icons.verified_user_outlined,
   'wajib' => Icons.event_repeat_outlined,
   'sukarela' => Icons.savings_outlined,
+  'khusus' => Icons.workspace_premium_outlined,
   _ => Icons.account_balance_wallet_outlined,
 };
 
-/// Tab Simpan: total saldo dan kartu per jenis simpanan.
+/// Tab Simpan: header marun berisi total saldo, kartu aksi yang menjorok
+/// dari header, lalu kartu per jenis simpanan.
 class SimpananView extends GetView<SimpananController> {
   const SimpananView({super.key});
 
@@ -34,7 +39,7 @@ class SimpananView extends GetView<SimpananController> {
   Widget build(BuildContext context) {
     final c = controller;
     return Scaffold(
-      backgroundColor: AppColors.pageTint,
+      backgroundColor: AppColors.surface, // putih, sama dengan Home
       bottomNavigationBar: const AppBottomNav(currentIndex: 1),
       body: RefreshIndicator(
         color: AppColors.primary,
@@ -43,60 +48,58 @@ class SimpananView extends GetView<SimpananController> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.zero,
           children: [
-            Obx(() => TabPageHeader(title: 'Simpanan', child: _hero(c))),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 16, 20, 0),
-              child: _PengajuanActions(),
+            MaroonTabHeader(
+              title: 'Simpanan',
+              child: _TotalSaldo(controller: c),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-              child: Obx(() => _body(c)),
+            // Kartu aksi berada di kotak layoutnya sendiri; latar header yang
+            // menjulur ke belakangnya (lihat [MaroonTabHeader]).
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: ActionCard(
+                    items: [
+                      ActionCardItem(
+                        label: 'Setor Rutin',
+                        icon: SvgPicture.asset(
+                          'assets/icons/home_menu_simpan.svg',
+                          width: 30,
+                          height: 30,
+                        ),
+                        onTap: () => Get.toNamed(AppRoutes.setoranRutin),
+                      ),
+                      ActionCardItem(
+                        label: 'Tarik Dana',
+                        icon: SvgPicture.asset(
+                          'assets/icons/home_menu_tarik.svg',
+                          width: 30,
+                          height: 30,
+                        ),
+                        onTap: () => Get.toNamed(AppRoutes.tarikDana),
+                      ),
+                      ActionCardItem(
+                        label: 'Pengajuan saya',
+                        icon: const Icon(
+                          Icons.assignment,
+                          size: 28,
+                          color: AppColors.primary,
+                        ),
+                        onTap: () => Get.toNamed(AppRoutes.pengajuanSaya),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+                  child: Obx(() => _body(c)),
+                ),
+              ],
             ),
           ],
         ),
       ),
-    );
-  }
-
-  Widget _hero(SimpananController c) {
-    final saldo = c.saldo.value;
-    if (saldo == null) {
-      return c.isLoading.value
-          ? const AppShimmer(
-              baseColor: Color(0x33FFFFFF),
-              highlightColor: Color(0x66FFFFFF),
-              child: ShimmerBox(width: 200, height: 36),
-            )
-          : const SizedBox.shrink();
-    }
-    final updated = saldo.lastUpdated;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Total saldo simpanan',
-          style: AppTextStyles.poppinsBody.copyWith(color: Colors.white70),
-        ),
-        const SizedBox(height: 4),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            AppUtils.formatRupiah(saldo.total),
-            style: AppTextStyles.poppinsHeading.copyWith(
-              color: Colors.white,
-              fontSize: 32,
-              height: 40 / 32,
-            ),
-          ),
-        ),
-        if (updated != null) ...[
-          const SizedBox(height: 4),
-          Text(
-            'Diperbarui ${AppUtils.formatDate(updated)}',
-            style: AppTextStyles.poppinsCaption.copyWith(color: Colors.white70),
-          ),
-        ],
-      ],
     );
   }
 
@@ -111,6 +114,7 @@ class SimpananView extends GetView<SimpananController> {
         onRetry: c.load,
       );
     }
+    final hidden = c.hideSaldo.value;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -126,6 +130,7 @@ class SimpananView extends GetView<SimpananController> {
           _KategoriCard(
             row: row,
             share: c.share(row),
+            hidden: hidden,
             onTap: () => Get.toNamed(
               AppRoutes.simpananDetail,
               arguments: {'row': row, 'share': c.share(row)},
@@ -133,80 +138,79 @@ class SimpananView extends GetView<SimpananController> {
           ),
           const SizedBox(height: 12),
         ],
-        const SizedBox(height: 4),
-        OutlinedButton.icon(
-          onPressed: () => Get.offAllNamed(AppRoutes.transaksi),
-          icon: const Icon(Icons.receipt_long_outlined, size: 20),
-          label: const Text('Lihat semua transaksi'),
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size.fromHeight(48),
-            foregroundColor: AppColors.primary,
-            side: const BorderSide(color: AppColors.primary),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        ),
       ],
     );
   }
 }
 
-/// Aksi pengajuan simpanan. Tidak bergantung pada pemuatan saldo.
-class _PengajuanActions extends StatelessWidget {
-  const _PengajuanActions();
+/// "Total saldo simpanan" dan nominalnya (dengan tombol mata) di header.
+class _TotalSaldo extends StatelessWidget {
+  const _TotalSaldo({required this.controller});
+  final SimpananController controller;
 
   @override
   Widget build(BuildContext context) {
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(12),
-    );
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                onPressed: () => Get.toNamed(AppRoutes.setoranRutin),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                  foregroundColor: AppColors.primary,
-                  backgroundColor: AppColors.surface,
-                  side: const BorderSide(color: AppColors.primary),
-                  shape: shape,
-                ),
-                child: const Text('Setor Rutin', textAlign: TextAlign.center),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: FilledButton(
-                onPressed: () => Get.toNamed(AppRoutes.tarikDana),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: AppColors.surface,
-                  shape: shape,
-                ),
-                child: const Text('Tarik Dana', textAlign: TextAlign.center),
-              ),
-            ),
-          ],
+        Text(
+          'Total saldo simpanan',
+          style: AppTextStyles.poppinsBody.copyWith(color: Colors.white70),
         ),
-        const SizedBox(height: 4),
-        TextButton(
-          onPressed: () => Get.toNamed(AppRoutes.pengajuanSaya),
-          style: TextButton.styleFrom(
-            minimumSize: const Size.fromHeight(48),
-            foregroundColor: AppColors.primary,
+        Obx(_total),
+      ],
+    );
+  }
+
+  Widget _total() {
+    final saldo = controller.saldo.value;
+    if (saldo == null) {
+      if (controller.isLoading.value) {
+        return const Padding(
+          padding: EdgeInsets.symmetric(vertical: 4),
+          child: AppShimmer(
+            baseColor: Color(0x33FFFFFF),
+            highlightColor: Color(0x66FFFFFF),
+            child: ShimmerBox(width: 200, height: 28),
           ),
-          child: const Row(
-            children: [
-              Icon(Icons.assignment_outlined, size: 20),
-              SizedBox(width: 10),
-              Expanded(child: Text('Pengajuan saya')),
-              Icon(Icons.chevron_right, size: 20),
-            ],
+        );
+      }
+      // Pesan lengkap dan tombol coba lagi ada di bawah.
+      return Text(
+        'Gagal dimuat',
+        style: AppTextStyles.poppinsBodySemiBold.copyWith(color: Colors.white),
+      );
+    }
+    final hidden = controller.hideSaldo.value;
+    return Row(
+      children: [
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              hidden
+                  ? AppConstants.maskedSaldo
+                  : AppUtils.formatRupiah(saldo.total),
+              style: AppTextStyles.poppinsHeading.copyWith(
+                color: Colors.white,
+                fontSize: 28,
+                height: 36 / 28,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 2),
+        // Ikon mengikuti Home: mata = ketuk untuk menampilkan.
+        IconButton(
+          onPressed: controller.toggleSaldoVisibility,
+          tooltip: hidden ? 'Tampilkan saldo' : 'Sembunyikan saldo',
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+          iconSize: 20,
+          color: Colors.white70,
+          icon: Icon(
+            hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
           ),
         ),
       ],
@@ -218,20 +222,31 @@ class _KategoriCard extends StatelessWidget {
   const _KategoriCard({
     required this.row,
     required this.share,
+    required this.hidden,
     required this.onTap,
   });
 
   final SaldoRow row;
   final double share;
+
+  /// Nominal disamarkan (tombol mata di header).
+  final bool hidden;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final percent = (share * 100).round();
+    final amount = hidden
+        ? AppConstants.maskedSaldo
+        : AppUtils.formatRupiah(row.saldo);
     return Semantics(
       button: true,
-      label:
-          'Simpanan ${row.kategori}, ${AppUtils.formatRupiah(row.saldo)}, $percent persen dari total',
+      label: hidden
+          ? 'Simpanan ${row.kategori}, saldo disembunyikan, $percent persen dari total'
+          : 'Simpanan ${row.kategori}, $amount, $percent persen dari total',
+      // Isi disembunyikan dari pembaca layar, jadi aksi ketuk InkWell ikut
+      // hilang: pasang di sini.
+      onTap: onTap,
       excludeSemantics: true,
       child: Material(
         color: Colors.white,
@@ -289,10 +304,7 @@ class _KategoriCard extends StatelessWidget {
                 const SizedBox(height: 14),
                 FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(
-                    AppUtils.formatRupiah(row.saldo),
-                    style: AppTextStyles.poppinsHeading3,
-                  ),
+                  child: Text(amount, style: AppTextStyles.poppinsHeading3),
                 ),
                 const SizedBox(height: 10),
                 ClipRRect(

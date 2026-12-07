@@ -1,23 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
+import '../../../core/components/amount_field.dart';
 import '../../../core/components/app_shimmer.dart';
+import '../../../core/components/choice_card.dart';
 import '../../../core/components/bottom_action_bar.dart';
-import '../../../core/components/custom_dropdown_field.dart';
 import '../../../core/components/custom_text_field.dart';
 import '../../../core/components/empty_state.dart';
 import '../../../core/components/error_retry_view.dart';
 import '../../../core/components/info_alert.dart';
 import '../../../core/components/page_header.dart';
 import '../../../core/components/photo_attachments.dart';
-import '../../../core/components/pin_confirm_sheet.dart';
+import '../../../core/components/confirm_sheet.dart';
 import '../../../core/components/quick_button.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/text_styles.dart';
 import '../../../core/utils/app_utils.dart';
-import '../../../core/utils/rupiah_input_formatter.dart';
-import '../../../routes/app_pages.dart';
 import '../controllers/setoran_rutin_controller.dart';
+import 'simpanan_view.dart' show kategoriIcon;
 
 /// Form pengajuan "Setoran Rutin".
 class SetoranRutinView extends GetView<SetoranRutinController> {
@@ -85,43 +85,46 @@ class _Form extends StatelessWidget {
               'Anda mengajukan setoran tetap setiap bulan. Setoran berlaku '
               'setelah disetujui koperasi dan bisa dihentikan kapan saja.',
         ),
-        const SizedBox(height: 20),
-        CustomDropdownField(
-          label: 'Jenis simpanan',
-          hint: 'Pilih jenis',
-          items: [for (final j in c.options) j.label],
-          value: c.selected.value?.label,
-          onChanged: c.select,
-        ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 24),
+        Text('Jenis simpanan', style: AppTextStyles.label),
+        const SizedBox(height: 8),
         Obx(
-          () => CustomTextField(
-            label: 'Setoran per bulan',
-            hint: 'Mis. 200.000',
-            controller: c.amountC,
-            keyboardType: TextInputType.number,
-            textInputAction: TextInputAction.next,
-            inputFormatters: [RupiahInputFormatter()],
-            onChanged: c.onAmountChanged,
-            errorText: c.amountError.value,
+          () => Column(
+            children: [
+              for (final (i, j) in c.options.indexed) ...[
+                if (i > 0) const SizedBox(height: 8),
+                ChoiceCard(
+                  icon: kategoriIcon(j.kategori ?? ''),
+                  title: j.nama ?? j.label,
+                  subtitle: j.kategori,
+                  semanticLabel: j.label,
+                  selected: c.selected.value == j,
+                  onTap: () => c.select(j),
+                ),
+              ],
+            ],
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 24),
+        Obx(
+          () => AmountField(
+            label: 'Setoran per bulan',
+            controller: c.amountC,
+            onChanged: c.onAmountChanged,
+            errorText: c.amountError.value,
+            presets: SetoranRutinController.presets,
+          ),
+        ),
+        const SizedBox(height: 24),
         CustomTextField(
           label: 'Keterangan (opsional)',
           hint: 'Catatan untuk koperasi',
           controller: c.noteC,
           multilineHeight: 84,
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 24),
         Text('Foto pendukung (opsional)', style: AppTextStyles.label),
-        const SizedBox(height: 4),
-        Text(
-          'Maksimal 5 foto JPG/PNG, masing-masing 10 MB.',
-          style: AppTextStyles.poppinsCaption.copyWith(
-            color: AppColors.textSecondary,
-          ),
-        ),
+        const SizedBox(height: 8),
         PhotoAttachments(
           photos: c.photos,
           onAdd: c.addPhoto,
@@ -132,7 +135,7 @@ class _Form extends StatelessWidget {
   }
 }
 
-/// Konfirmasi setoran rutin sebelum dikirim.
+/// Konfirmasi setoran rutin sebelum layar PIN.
 class SetoranConfirmSheet extends StatelessWidget {
   const SetoranConfirmSheet({super.key, required this.controller});
 
@@ -141,19 +144,20 @@ class SetoranConfirmSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = controller;
-    return PinConfirmSheet(
+    final jenis = c.selected.value;
+    final note = c.noteC.text.trim();
+    final photos = c.photos.length;
+    return ConfirmSheet(
       title: 'Konfirmasi setoran',
+      highlight: ('Setoran per bulan', AppUtils.formatRupiah(c.amount.value)),
       rows: [
-        ('Jenis simpanan', c.selected.value?.label ?? '-'),
-        ('Setoran per bulan', AppUtils.formatRupiah(c.amount.value)),
-        ('Foto pendukung', '${c.photos.length} foto'),
+        ('Jenis simpanan', jenis?.nama ?? jenis?.label ?? '-'),
+        if (jenis?.kategori case final kategori?) ('Kategori', kategori),
+        if (note.isNotEmpty) ('Keterangan', note),
+        if (photos > 0) ('Foto pendukung', '$photos foto'),
       ],
-      pinController: c.pinC,
-      pinError: c.pinError,
-      onPinChanged: c.onPinChanged,
-      openPinSetup: () async => await Get.toNamed(AppRoutes.transactionPin),
-      submitLabel: 'Ajukan Setoran',
-      onSubmit: c.submit,
+      note: 'Mulai berlaku setelah disetujui koperasi.',
+      onContinue: c.confirm,
     );
   }
 }

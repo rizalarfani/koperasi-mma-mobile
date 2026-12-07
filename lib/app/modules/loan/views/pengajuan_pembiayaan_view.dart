@@ -5,12 +5,12 @@ import '../../../core/components/custom_text_field.dart';
 import '../../../core/components/empty_state.dart';
 import '../../../core/components/page_header.dart';
 import '../../../core/components/photo_attachments.dart';
-import '../../../core/components/pin_confirm_sheet.dart';
+import '../../../core/components/confirm_sheet.dart';
+import '../../../core/components/summary_box.dart';
 import '../../../core/components/quick_button.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/text_styles.dart';
 import '../../../core/utils/app_utils.dart';
-import '../../../routes/app_pages.dart';
 import '../controllers/pengajuan_pembiayaan_controller.dart';
 
 /// "Data Barang": barang yang dikredit, info toko, dan foto pendukung.
@@ -96,12 +96,12 @@ class PengajuanPembiayaanView extends GetView<PengajuanPembiayaanController> {
             Text('Foto pendukung (opsional)', style: AppTextStyles.label),
             const SizedBox(height: 4),
             Text(
-              'Mis. brosur atau penawaran harga. Maksimal 5 foto JPG/PNG, '
-              'masing-masing 10 MB.',
+              'Mis. brosur atau penawaran harga.',
               style: AppTextStyles.poppinsCaption.copyWith(
                 color: AppColors.textSecondary,
               ),
             ),
+            const SizedBox(height: 8),
             PhotoAttachments(
               photos: c.photos,
               onAdd: c.addPhoto,
@@ -123,7 +123,7 @@ class PengajuanPembiayaanView extends GetView<PengajuanPembiayaanController> {
   }
 }
 
-/// Konfirmasi kredit barang sebelum dikirim.
+/// Konfirmasi kredit barang sebelum layar PIN.
 class PembiayaanConfirmSheet extends StatelessWidget {
   const PembiayaanConfirmSheet({super.key, required this.controller});
 
@@ -133,24 +133,22 @@ class PembiayaanConfirmSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = controller;
     final sim = c.simulation!;
-    return PinConfirmSheet(
+    return ConfirmSheet(
       title: 'Konfirmasi kredit',
+      highlight: (
+        'Angsuran per bulan',
+        AppUtils.formatRupiah(sim.angsuranPerBulan),
+      ),
       rows: [
         ('Barang', '${c.merkC.text.trim()} ${c.tipeC.text.trim()}'),
         ('Harga barang', AppUtils.formatRupiah(sim.input.hargaBarang)),
         ('Uang muka', AppUtils.formatRupiah(sim.input.uangMuka)),
         ('Tenor', '${sim.input.tenorBulan} bulan'),
-        ('Angsuran per bulan', AppUtils.formatRupiah(sim.angsuranPerBulan)),
       ],
       note:
           'Dibayar lewat potong gaji. Biaya lain, bila ada, ditentukan '
           'koperasi saat persetujuan.',
-      pinController: c.pinC,
-      pinError: c.pinError,
-      onPinChanged: c.onPinChanged,
-      openPinSetup: () async => await Get.toNamed(AppRoutes.transactionPin),
-      submitLabel: 'Ajukan Kredit',
-      onSubmit: c.submit,
+      onContinue: c.confirm,
     );
   }
 }

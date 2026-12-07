@@ -42,8 +42,6 @@ class HomeController extends GetxController {
       profile.value?.namaLengkap ?? _cachedUser?.namaLengkap;
   String? get memberRole => profile.value?.roleName ?? _cachedUser?.role;
   String? get memberNumber => profile.value?.nipy ?? _cachedUser?.nipy;
-  bool get isVerified =>
-      profile.value?.isVerified ?? _cachedUser?.isActive ?? false;
 
   /// Header baru perlu shimmer bila belum ada data apa pun (profil maupun login).
   bool get hasHeaderData =>
@@ -55,6 +53,12 @@ class HomeController extends GetxController {
   final saldo = Rxn<SaldoSummary>();
   final isLoadingSaldo = true.obs;
   final saldoError = RxnString();
+
+  /// Nominal saldo di kartu disamarkan (tombol mata). Dibagi dengan tab
+  /// Simpanan lewat [SessionService].
+  RxBool get hideSaldo => session.hideSaldo;
+
+  void toggleSaldoVisibility() => session.toggleHideSaldo();
 
   // ---------------------------------------------------------- Transaksi
 

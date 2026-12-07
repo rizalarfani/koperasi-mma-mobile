@@ -12,9 +12,8 @@ import '../../transaksi/views/widgets/transaksi_row.dart';
 import '../controllers/simpanan_detail_controller.dart';
 import 'simpanan_view.dart';
 
-const _roseBg = Color(0xFFFBF5F6);
-
-/// Detail satu jenis simpanan beserta mutasi terbarunya.
+/// Detail satu jenis simpanan: ringkasan saldo di tengah (tanpa kartu),
+/// kartu informasi bergaris, lalu mutasi terbaru jenis itu.
 class SimpananDetailView extends GetView<SimpananDetailController> {
   const SimpananDetailView({super.key});
 
@@ -23,59 +22,66 @@ class SimpananDetailView extends GetView<SimpananDetailController> {
     final c = controller;
     final row = c.row;
     return Scaffold(
-      backgroundColor: _roseBg,
+      backgroundColor: AppColors.surface,
       appBar: PageHeader(title: 'Simpanan ${row.kategori}'),
       body: RefreshIndicator(
         color: AppColors.primary,
         onRefresh: c.load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+          padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
           children: [
-            _Hero(controller: c),
-            const SizedBox(height: 16),
+            _Summary(controller: c),
+            const SizedBox(height: 24),
             DetailSection(
               title: 'Informasi Simpanan',
               children: [
-                DetailRow(label: 'Jenis simpanan', value: row.kategori),
                 DetailRow(
                   label: 'Keterangan',
                   value: kategoriDescription(row.kategori),
                 ),
-                DetailRow(
-                  label: 'Saldo saat ini',
-                  value: AppUtils.formatRupiah(row.saldo),
-                  emphasize: true,
-                ),
-                DetailRow(
-                  label: 'Porsi dari total',
-                  value: '${(c.share * 100).round()}%',
-                ),
+                const DetailDivider(),
                 DetailRow(
                   label: 'Dapat ditarik',
                   value: c.canWithdraw
                       ? 'Ya'
                       : 'Tidak, selama masih anggota aktif',
                 ),
+                const DetailDivider(),
                 DetailRow(
                   label: 'Tercatat sejak',
                   value: AppUtils.formatDate(row.createdAt),
                 ),
-                DetailRow(
-                  label: 'Terakhir diperbarui',
-                  value: AppUtils.formatDateTime(row.updatedAt),
+              ],
+            ),
+            const SizedBox(height: 24),
+            Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      'Mutasi terbaru',
+                      style: AppTextStyles.poppinsBodySemiBold,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => Get.offAllNamed(AppRoutes.transaksi),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                    padding: const EdgeInsets.only(left: 12, right: 4),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('Lihat semua'),
+                      Icon(Icons.chevron_right, size: 20),
+                    ],
+                  ),
                 ),
               ],
             ),
-            const SizedBox(height: 20),
-            Semantics(
-              header: true,
-              child: Text(
-                'Mutasi terbaru',
-                style: AppTextStyles.poppinsBodySemiBold,
-              ),
-            ),
-            const SizedBox(height: 12),
             Obx(() => _mutasi(c)),
           ],
         ),
@@ -105,6 +111,7 @@ class SimpananDetailView extends GetView<SimpananDetailController> {
         ),
       );
     }
+    // Kartu yang sama dengan tab Transaksi agar tampilannya seragam.
     return Column(
       children: [
         for (final item in list) ...[
@@ -120,68 +127,65 @@ class SimpananDetailView extends GetView<SimpananDetailController> {
   }
 }
 
-class _Hero extends StatelessWidget {
-  const _Hero({required this.controller});
+/// Ringkasan di tengah: ikon jenis, label, nominal marun, dan chip porsi.
+class _Summary extends StatelessWidget {
+  const _Summary({required this.controller});
   final SimpananDetailController controller;
 
   @override
   Widget build(BuildContext context) {
     final row = controller.row;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.primary,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(kategoriIcon(row.kategori), color: Colors.white70),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Saldo Simpanan ${row.kategori}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.poppinsBody.copyWith(
-                    color: Colors.white70,
-                  ),
-                ),
-              ),
-            ],
+    return Column(
+      children: [
+        Container(
+          width: 56,
+          height: 56,
+          decoration: BoxDecoration(
+            color: AppColors.alertBackground,
+            borderRadius: BorderRadius.circular(16),
           ),
-          const SizedBox(height: 8),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              AppUtils.formatRupiah(row.saldo),
-              style: AppTextStyles.poppinsHeading.copyWith(
-                color: Colors.white,
-                fontSize: 30,
-                height: 40 / 30,
-              ),
+          child: Icon(
+            kategoriIcon(row.kategori),
+            size: 28,
+            color: AppColors.primary,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          'Saldo Simpanan ${row.kategori}',
+          textAlign: TextAlign.center,
+          style: AppTextStyles.poppinsBody.copyWith(
+            color: AppColors.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 2),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            AppUtils.formatRupiah(row.saldo),
+            style: AppTextStyles.poppinsHeading.copyWith(
+              color: AppColors.primary,
+              fontSize: 30,
+              height: 40 / 30,
             ),
           ),
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: controller.share,
-              minHeight: 6,
-              backgroundColor: Colors.white24,
-              color: Colors.white,
-            ),
+        ),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          decoration: BoxDecoration(
+            color: AppColors.alertBackground,
+            borderRadius: BorderRadius.circular(20),
           ),
-          const SizedBox(height: 6),
-          Text(
+          child: Text(
             '${(controller.share * 100).round()}% dari total saldo',
-            style: AppTextStyles.poppinsCaption.copyWith(color: Colors.white70),
+            style: AppTextStyles.poppinsCaption.copyWith(
+              color: AppColors.primary,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

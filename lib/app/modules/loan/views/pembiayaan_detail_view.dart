@@ -4,14 +4,14 @@ import '../../../core/components/detail_section.dart';
 import '../../../core/components/page_header.dart';
 import '../../../core/components/process_tracker.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/text_styles.dart';
 import '../../../core/utils/app_utils.dart';
 import '../controllers/pembiayaan_detail_controller.dart';
 import '../models/pembiayaan_record.dart';
 import '../utils/loan_process.dart';
 import 'widgets/loan_detail_widgets.dart';
 
-/// Detail kredit barang: proses, barang, rincian harga, dan jadwal angsuran.
+/// Detail kredit barang. Tab Ringkasan: proses, barang, rincian harga,
+/// pembayaran, dokumen. Tab Jadwal: angsuran.
 class PembiayaanDetailView extends GetView<PembiayaanDetailController> {
   const PembiayaanDetailView({super.key});
 
@@ -19,7 +19,7 @@ class PembiayaanDetailView extends GetView<PembiayaanDetailController> {
   Widget build(BuildContext context) {
     final c = controller;
     return Scaffold(
-      backgroundColor: AppColors.pageTint,
+      backgroundColor: AppColors.surface, // putih, seragam dengan halaman lain
       appBar: const PageHeader(title: 'Detail Kredit Barang'),
       body: RefreshIndicator(
         color: AppColors.primary,
@@ -33,71 +33,66 @@ class PembiayaanDetailView extends GetView<PembiayaanDetailController> {
             children: [
               LoanHero(record: loan, title: r.title),
               const SizedBox(height: 16),
-              DetailSection(
-                title: 'Proses',
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8, bottom: 10),
-                    child: ProcessTracker(
-                      steps: loanProcessSteps(
-                        loan,
-                        paymentNote: r.paymentNote,
-                        paidTitle: 'Kredit lunas',
+              LoanDetailTabs(
+                summary: [
+                  DetailSection(
+                    title: 'Proses',
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8, bottom: 10),
+                        child: ProcessTracker(
+                          steps: loanProcessSteps(
+                            loan,
+                            paymentNote: r.paymentNote,
+                            paidTitle: 'Kredit lunas',
+                          ),
+                        ),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  ..._goods(r),
+                  DetailSection(
+                    title: 'Pembayaran',
+                    children: [
+                      DetailRow(
+                        label: 'Tenor',
+                        value: loan.tenorBulan == null
+                            ? '-'
+                            : '${loan.tenorBulan} bulan',
+                      ),
+                      DetailRow(
+                        label: 'Angsuran per bulan',
+                        value: AppUtils.formatRupiah(loan.angsuranPerBulan),
+                        emphasize: true,
+                      ),
+                      DetailRow(label: 'Cara bayar', value: r.caraBayar),
+                      DetailRow(
+                        label: 'Tanggal pengajuan',
+                        value: AppUtils.formatDateTime(loan.submittedAt),
+                      ),
+                      DetailRow(
+                        label: 'ID pengajuan',
+                        value: AppUtils.orDash(r.uuid),
+                      ),
+                    ],
+                  ),
+                  if (loan.dokumen.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    DetailSection(
+                      title: 'Dokumen Pendukung',
+                      children: [
+                        for (final d in loan.dokumen) LoanDocumentRow(doc: d),
+                      ],
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              ..._goods(r),
-              DetailSection(
-                title: 'Pembayaran',
-                children: [
-                  DetailRow(
-                    label: 'Tenor',
-                    value: loan.tenorBulan == null
-                        ? '-'
-                        : '${loan.tenorBulan} bulan',
-                  ),
-                  DetailRow(
-                    label: 'Angsuran per bulan',
-                    value: AppUtils.formatRupiah(loan.angsuranPerBulan),
-                    emphasize: true,
-                  ),
-                  DetailRow(label: 'Cara bayar', value: r.caraBayar),
-                  DetailRow(
-                    label: 'Tanggal pengajuan',
-                    value: AppUtils.formatDateTime(loan.submittedAt),
-                  ),
-                  DetailRow(
-                    label: 'ID pengajuan',
-                    value: AppUtils.orDash(r.uuid),
-                  ),
-                ],
-              ),
-              if (loan.dokumen.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                DetailSection(
-                  title: 'Dokumen Pendukung',
-                  children: [
-                    for (final d in loan.dokumen) LoanDocumentRow(doc: d),
                   ],
+                ],
+                schedule: InstallmentSchedule(
+                  record: loan,
+                  isLoading: c.isLoading.value,
+                  error: c.error.value,
+                  onRetry: c.load,
                 ),
-              ],
-              const SizedBox(height: 20),
-              Semantics(
-                header: true,
-                child: Text(
-                  'Jadwal Angsuran',
-                  style: AppTextStyles.poppinsBodySemiBold,
-                ),
-              ),
-              const SizedBox(height: 12),
-              InstallmentSchedule(
-                record: loan,
-                isLoading: c.isLoading.value,
-                error: c.error.value,
-                onRetry: c.load,
               ),
             ],
           );

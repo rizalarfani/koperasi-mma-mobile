@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/components/app_shimmer.dart';
 import '../../../../core/components/error_retry_view.dart';
+import '../../../../core/components/segmented_switch.dart';
 import '../../../../core/components/status_badge.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/text_styles.dart';
@@ -184,80 +185,255 @@ class InstallmentSchedule extends StatelessWidget {
       );
     }
     final now = DateTime.now();
-    return Column(
-      children: [
-        for (final a in r.angsuran) ...[
-          _InstallmentTile(item: a, overdue: a.isOverdue(now)),
-          const SizedBox(height: 8),
+    final next = r.nextInstallment;
+    return Container(
+      // Memotong sorotan baris pertama/terakhir mengikuti sudut kartu.
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.listDivider),
+      ),
+      child: Column(
+        children: [
+          for (final (i, a) in r.angsuran.indexed) ...[
+            if (i > 0) const Divider(height: 1, color: AppColors.listDivider),
+            _InstallmentRow(
+              item: a,
+              overdue: a.isOverdue(now),
+              isNext: identical(a, next),
+            ),
+          ],
         ],
+      ),
+    );
+  }
+}
+
+/// Dua tampilan di bawah hero: "Ringkasan" (rincian) dan "Jadwal" (angsuran).
+/// Jadwal yang panjang tidak lagi menumpuk di dasar halaman; pilihan tab
+/// hanya keadaan tampilan, jadi disimpan di sini.
+class LoanDetailTabs extends StatefulWidget {
+  const LoanDetailTabs({
+    super.key,
+    required this.summary,
+    required this.schedule,
+  });
+
+  /// Isi tab Ringkasan (bagian-bagian rincian beserta jaraknya).
+  final List<Widget> summary;
+
+  /// Isi tab Jadwal.
+  final Widget schedule;
+
+  @override
+  State<LoanDetailTabs> createState() => _LoanDetailTabsState();
+}
+
+enum _DetailTab { ringkasan, jadwal }
+
+class _LoanDetailTabsState extends State<LoanDetailTabs> {
+  var _tab = _DetailTab.ringkasan;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SegmentedSwitch<_DetailTab>(
+          options: const [
+            (_DetailTab.ringkasan, 'Ringkasan'),
+            (_DetailTab.jadwal, 'Jadwal'),
+          ],
+          selected: _tab,
+          onChanged: (t) => setState(() => _tab = t),
+        ),
+        const SizedBox(height: 16),
+        if (_tab == _DetailTab.ringkasan)
+          ...widget.summary
+        else
+          widget.schedule,
       ],
     );
   }
 }
 
-class _InstallmentTile extends StatelessWidget {
-  const _InstallmentTile({required this.item, required this.overdue});
+enum _RowState { paid, overdue, next, upcoming }
+
+/// Satu angsuran: penanda status, nomor dan tanggal, nominal. Diketuk untuk
+/// melihat rincian pokok dan bunga. Baris angsuran berikutnya diberi latar.
+class _InstallmentRow extends StatefulWidget {
+  const _InstallmentRow({
+    required this.item,
+    required this.overdue,
+    required this.isNext,
+  });
+
   final LoanInstallment item;
   final bool overdue;
+  final bool isNext;
+
+  @override
+  State<_InstallmentRow> createState() => _InstallmentRowState();
+}
+
+class _InstallmentRowState extends State<_InstallmentRow> {
+  var _expanded = false;
+
+  void _toggle() => setState(() => _expanded = !_expanded);
 
   @override
   Widget build(BuildContext context) {
-    final StatusBadge badge = item.isPaid
-        ? const StatusBadge(label: 'Lunas', tone: BadgeTone.success)
-        : overdue
-        ? const StatusBadge(label: 'Terlambat', tone: BadgeTone.error)
-        : const StatusBadge(label: 'Belum bayar', tone: BadgeTone.warning);
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: overdue ? AppColors.error : AppColors.listDivider,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Angsuran ke-${item.bulanKe ?? '-'}',
-                  style: AppTextStyles.poppinsBodySemiBold,
+    final item = widget.item;
+    final state = item.isPaid
+        ? _RowState.paid
+        : widget.overdue
+        ? _RowState.overdue
+        : widget.isNext
+        ? _RowState.next
+        : _RowState.upcoming;
+    final (badge, badgeColor) = switch (state) {
+      _RowState.paid => ('Lunas', AppColors.success),
+      _RowState.overdue => ('Terlambat', AppColors.error),
+      _RowState.next => ('Berikutnya', AppColors.primary),
+      _RowState.upcoming => (null, AppColors.textSecondary),
+    };
+    final date = item.isPaid && item.tanggalBayar != null
+        ? 'Dibayar ${AppUtils.formatDate(item.tanggalBayar)}'
+        : 'Jatuh tempo ${AppUtils.formatDate(item.tanggalJatuhTempo)}';
+    final title = 'Angsuran ke-${item.bulanKe ?? '-'}';
+    final amount = AppUtils.formatRupiah(item.totalAngsuran);
+    final breakdown =
+        'Pokok ${AppUtils.formatRupiah(item.nominalPokok)} · '
+        'Bunga ${AppUtils.formatRupiah(item.nominalBunga)}';
+    final status = item.isPaid
+        ? 'lunas'
+        : widget.overdue
+        ? 'terlambat'
+        : 'belum bayar';
+
+    return Semantics(
+      button: true,
+      expanded: _expanded,
+      label:
+          '$title, ${date.toLowerCase()}, $amount, $status'
+          '${_expanded ? ', ${breakdown.toLowerCase()}' : ''}',
+      // Isi disembunyikan dari pembaca layar, jadi aksi ketuk InkWell ikut
+      // hilang: pasang di sini.
+      onTap: _toggle,
+      excludeSemantics: true,
+      child: Material(
+        color: widget.isNext ? AppColors.alertBackground : Colors.transparent,
+        child: InkWell(
+          onTap: _toggle,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _Marker(state: state),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(title, style: AppTextStyles.poppinsBodyMedium),
+                          Text(
+                            date,
+                            style: AppTextStyles.poppinsCaption.copyWith(
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(amount, style: AppTextStyles.poppinsBodySemiBold),
+                        if (badge != null)
+                          Text(
+                            badge,
+                            style: AppTextStyles.poppinsCaption.copyWith(
+                              color: badgeColor,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                      ],
+                    ),
+                    Icon(
+                      _expanded ? Icons.expand_less : Icons.expand_more,
+                      size: 20,
+                      color: AppColors.textSecondary,
+                    ),
+                  ],
                 ),
-              ),
-              badge,
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  item.isPaid && item.tanggalBayar != null
-                      ? 'Dibayar ${AppUtils.formatDate(item.tanggalBayar)}'
-                      : 'Jatuh tempo ${AppUtils.formatDate(item.tanggalJatuhTempo)}',
-                  style: AppTextStyles.poppinsCaption.copyWith(
-                    color: AppColors.textSecondary,
+                if (_expanded)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 34, top: 8),
+                    child: Text(
+                      breakdown,
+                      style: AppTextStyles.poppinsCaption.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              Text(
-                AppUtils.formatRupiah(item.totalAngsuran),
-                style: AppTextStyles.poppinsBodySemiBold,
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Pokok ${AppUtils.formatRupiah(item.nominalPokok)} · Bunga ${AppUtils.formatRupiah(item.nominalBunga)}',
-            style: AppTextStyles.poppinsCaption.copyWith(
-              color: AppColors.textSecondary,
+              ],
             ),
           ),
-        ],
+        ),
       ),
+    );
+  }
+}
+
+/// Lingkaran 22 px: lunas = marun penuh bercentang, terlambat = merah,
+/// berikutnya = marun bertitik, belum tiba = kosong.
+class _Marker extends StatelessWidget {
+  const _Marker({required this.state});
+  final _RowState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget? inner = switch (state) {
+      _RowState.paid => const Icon(Icons.check, size: 14, color: Colors.white),
+      _RowState.overdue => const Icon(
+        Icons.priority_high,
+        size: 14,
+        color: AppColors.error,
+      ),
+      _RowState.next => Container(
+        width: 8,
+        height: 8,
+        decoration: const BoxDecoration(
+          color: AppColors.primary,
+          shape: BoxShape.circle,
+        ),
+      ),
+      _RowState.upcoming => null,
+    };
+    final color = switch (state) {
+      _RowState.overdue => AppColors.error,
+      _RowState.upcoming => AppColors.inputBorder,
+      _ => AppColors.primary,
+    };
+    return Container(
+      width: 22,
+      height: 22,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: state == _RowState.paid ? AppColors.primary : Colors.white,
+        border: Border.all(
+          color: color,
+          width: state == _RowState.upcoming ? 1.5 : 2,
+        ),
+      ),
+      child: inner,
     );
   }
 }

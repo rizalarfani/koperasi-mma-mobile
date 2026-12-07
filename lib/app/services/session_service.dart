@@ -43,6 +43,16 @@ class SessionService {
     return json == null ? null : AuthUser.fromJson(json);
   }
 
+  /// Pilihan "sembunyikan saldo" (tombol mata di Home dan tab Simpanan).
+  /// Satu nilai bersama agar kedua layar selalu sama; diingat walau aplikasi
+  /// ditutup dan tidak direset oleh [clear].
+  late final hideSaldo = storage.hideSaldo.obs;
+
+  void toggleHideSaldo() {
+    hideSaldo.toggle();
+    storage.saveHideSaldo(hideSaldo.value);
+  }
+
   /// Memuat profil. Tanpa [force], tidak melakukan apa-apa bila profil sudah
   /// ada. Panggilan bersamaan berbagi satu request.
   Future<void> load({bool force = false}) {

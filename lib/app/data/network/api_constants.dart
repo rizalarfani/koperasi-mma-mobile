@@ -1,13 +1,7 @@
 class ApiConstants {
   ApiConstants._();
 
-  /// Base URL API. Ganti saat build/run:
-  /// `flutter run --dart-define=API_BASE_URL=http://10.0.2.2:5000/api/v1`
-  /// (10.0.2.2 = localhost komputer dari Android emulator).
-  static const String baseUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'http://192.168.21.67:5000/api/v1',
-  );
+  static const String baseUrl = "http://192.168.1.14:5000/api/v1";
 
   /// Host tanpa path `/api/v1`, dipakai untuk gambar dari API
   /// (`/public/banners/..`, `storage/kyc/..`).

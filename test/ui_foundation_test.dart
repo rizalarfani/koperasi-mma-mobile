@@ -3,7 +3,8 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
-import 'package:koperasi/app/core/components/pin_confirm_sheet.dart';
+import 'package:koperasi/app/core/components/confirm_sheet.dart';
+import 'package:koperasi/app/core/components/summary_box.dart';
 import 'package:koperasi/app/core/components/process_tracker.dart';
 import 'package:koperasi/app/core/theme/app_colors.dart';
 import 'package:koperasi/app/modules/loan/models/loan_record.dart';
@@ -222,67 +223,61 @@ void main() {
     }
   });
 
-  group('PinConfirmSheet: PIN belum diatur', () {
+  group('ConfirmSheet', () {
     tearDown(Get.reset);
 
-    Future<RxnString> pumpSheet(
-      WidgetTester tester,
-      Future<Object?> Function() openPinSetup,
-    ) async {
-      final error = RxnString();
-      final pin = TextEditingController();
-      addTearDown(pin.dispose);
+    Future<List<int>> pumpSheet(WidgetTester tester, {Size? size}) async {
+      if (size != null) {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+      }
+      final taps = <int>[];
       await tester.pumpWidget(
         GetMaterialApp(
           home: Scaffold(
-            body: PinConfirmSheet(
-              title: 'Konfirmasi',
-              rows: const [('Nominal', 'Rp. 1')],
-              pinController: pin,
-              pinError: error,
-              onPinChanged: (_) {},
-              submitLabel: 'Kirim',
-              onSubmit: () {},
-              openPinSetup: openPinSetup,
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: ConfirmSheet(
+                title: 'Konfirmasi setoran',
+                highlight: const ('Setoran per bulan', 'Rp. 100.000'),
+                rows: const [
+                  ('Jenis simpanan', 'Simpanan Hari Raya'),
+                  ('Kategori', 'Sukarela'),
+                ],
+                note: 'Mulai berlaku setelah disetujui koperasi.',
+                onContinue: () => taps.add(1),
+              ),
             ),
           ),
         ),
       );
-      return error;
+      return taps;
     }
 
-    testWidgets('galat lain tidak menawarkan Atur PIN', (tester) async {
-      final error = await pumpSheet(tester, () async => null);
-      error.value = 'PIN yang dimasukkan salah.';
-      await tester.pump();
-      expect(find.text('Atur PIN'), findsNothing);
+    testWidgets('angka utama, ringkasan, catatan; tanpa kolom PIN', (
+      tester,
+    ) async {
+      await pumpSheet(tester);
+      expect(find.text('Rp. 100.000'), findsOneWidget);
+      expect(find.text('Setoran per bulan'), findsOneWidget);
+      expect(find.text('Simpanan Hari Raya'), findsOneWidget);
+      expect(
+        find.text('Mulai berlaku setelah disetujui koperasi.'),
+        findsOneWidget,
+      );
+      expect(find.byType(TextField), findsNothing);
     });
 
-    testWidgets('tawaran Atur PIN; sukses → galat hilang', (tester) async {
-      var opened = 0;
-      final error = await pumpSheet(tester, () async {
-        opened++;
-        return true;
-      });
-      error.value = 'PIN belum diatur. Silakan atur PIN terlebih dahulu.';
-      await tester.pump();
-
-      await tester.ensureVisible(find.text('Atur PIN'));
-      await tester.tap(find.text('Atur PIN'));
-      await tester.pump();
-
-      expect(opened, 1);
-      expect(error.value, isNull);
+    testWidgets('Lanjutkan memanggil onContinue', (tester) async {
+      final taps = await pumpSheet(tester);
+      await tester.tap(find.text('Lanjutkan'));
+      expect(taps, [1]);
     });
 
-    testWidgets('batal mengatur PIN → galat tetap', (tester) async {
-      final error = await pumpSheet(tester, () async => null);
-      error.value = 'PIN belum diatur. Silakan atur PIN terlebih dahulu.';
-      await tester.pump();
-      await tester.ensureVisible(find.text('Atur PIN'));
-      await tester.tap(find.text('Atur PIN'));
-      await tester.pump();
-      expect(error.value, isNotNull);
+    testWidgets('layar 320 tidak overflow', (tester) async {
+      await pumpSheet(tester, size: const Size(320, 640));
+      expect(tester.takeException(), isNull);
     });
   });
 }

@@ -268,7 +268,7 @@ void main() {
           'meta': {'total_saldo': 1000000},
         }),
       );
-      final c = SimpananController(service: api.simpanan);
+      final c = SimpananController(simpanan: api.simpanan, session: api.sessionService());
       await c.load();
       expect(c.isLoading.value, isFalse);
       expect(c.error.value, isNull);
@@ -286,7 +286,7 @@ void main() {
           'meta': {'total_saldo': 0},
         }),
       );
-      final c = SimpananController(service: api.simpanan);
+      final c = SimpananController(simpanan: api.simpanan, session: api.sessionService());
       await c.load();
       expect(c.share(c.saldo.value!.rows.first), 0);
     });
@@ -298,7 +298,7 @@ void main() {
           'error': {'code': 'X', 'message': 'Server bermasalah'},
         }),
       );
-      final c = SimpananController(service: api.simpanan);
+      final c = SimpananController(simpanan: api.simpanan, session: api.sessionService());
       await c.load();
       expect(c.error.value, 'Server bermasalah');
       expect(c.saldo.value, isNull);
@@ -318,7 +318,7 @@ void main() {
           'meta': {'total_saldo': 0},
         });
       });
-      final c = SimpananController(service: api.simpanan);
+      final c = SimpananController(simpanan: api.simpanan, session: api.sessionService());
       await c.load();
       fail = false;
       await c.load();

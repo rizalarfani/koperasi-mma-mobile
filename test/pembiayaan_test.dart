@@ -30,6 +30,7 @@ import 'package:koperasi/app/services/loan_service.dart';
 import 'package:koperasi/app/services/pembiayaan_service.dart';
 
 import 'helpers/fake_api.dart';
+import 'helpers/pin_keypad.dart';
 import 'helpers/test_storage.dart';
 import 'helpers/toast_recorder.dart';
 
@@ -383,43 +384,63 @@ void main() {
       c.jenisC.text = 'Laptop';
       c.merkC.text = 'Asus';
       c.tipeC.text = 'Vivobook 14';
-      c.pinC.text = '123456';
     }
 
-    testWidgets('kolom wajib kosong atau > 100 karakter → tanpa request', (
-      tester,
-    ) async {
+    testWidgets(
+      'kolom wajib kosong atau > 100 karakter → layar PIN tidak dibuka, tanpa request',
+      (tester) async {
+        final c = build();
+        await c.confirm();
+        expect(c.fieldErrors.keys, {'jenis_barang', 'merk', 'tipe_model'});
+
+        fillGoods(c);
+        c.dealerC.text = 'a' * 101;
+        await c.confirm();
+        expect(c.fieldErrors['nama_dealer'], 'Maksimal 100 karakter.');
+        expect(posts(), isEmpty);
+
+        c.dealerC.text = 'a' * 100;
+        expect(c.validateFields(), isTrue);
+      },
+    );
+
+    test(
+      'submitWithPin: PIN salah diteruskan ke layar PIN, satu request',
+      () async {
+        routes['POST /pembiayaan/pengajuan'] = (_) =>
+            _fail(401, 'PIN yang dimasukkan salah.');
+        final c = build();
+        fillGoods(c);
+        await expectLater(
+          c.submitWithPin('123456'),
+          throwsA(
+            isA<ApiException>().having((e) => e.isUnauthorized, '401', isTrue),
+          ),
+        );
+        expect(posts(), hasLength(1));
+        expect(c.fieldErrors, isEmpty);
+      },
+    );
+
+    test('submitWithPin: galat validasi server dipetakan ke kolom', () async {
+      routes['POST /pembiayaan/pengajuan'] = (_) => _fail(
+        400,
+        'Data tidak valid',
+        details: [
+          {'field': 'merk', 'message': 'Merek tidak dikenal'},
+        ],
+      );
       final c = build();
-      c.pinC.text = '123456';
-      await c.submit();
-      expect(c.fieldErrors.keys, {'jenis_barang', 'merk', 'tipe_model'});
-
       fillGoods(c);
-      c.dealerC.text = 'a' * 101;
-      await c.submit();
-      expect(c.fieldErrors['nama_dealer'], 'Maksimal 100 karakter.');
-      expect(posts(), isEmpty);
-
-      c.dealerC.text = 'a' * 100;
-      expect(c.validateFields(), isTrue);
+      await expectLater(
+        c.submitWithPin('123456'),
+        throwsA(isA<ApiException>()),
+      );
+      expect(c.fieldErrors['merk'], 'Merek tidak dikenal');
     });
 
-    testWidgets('PIN salah → galat di kolom PIN, satu request', (tester) async {
-      final toasts = ToastRecorder();
-      addTearDown(toasts.dispose);
-      routes['POST /pembiayaan/pengajuan'] = (_) =>
-          _fail(401, 'PIN yang dimasukkan salah.');
-      await tester.pumpWidget(const GetMaterialApp(home: Scaffold()));
-      final c = build();
-      fillGoods(c);
-      await c.submit();
-      await tester.pump(const Duration(seconds: 1));
-      expect(c.pinError.value, 'PIN yang dimasukkan salah.');
-      expect(posts(), hasLength(1));
-      await toasts.settle(tester);
-    });
-
-    testWidgets('galat validasi server dipetakan ke kolom', (tester) async {
+    testWidgets('galat per kolom dari server → layar PIN dan lembar ditutup, '
+        'kolomnya terlihat', (tester) async {
       final toasts = ToastRecorder();
       addTearDown(toasts.dispose);
       routes['POST /pembiayaan/pengajuan'] = (_) => _fail(
@@ -429,12 +450,29 @@ void main() {
           {'field': 'merk', 'message': 'Merek tidak dikenal'},
         ],
       );
-      await tester.pumpWidget(const GetMaterialApp(home: Scaffold()));
-      final c = build();
+      screen(tester);
+      final c = Get.put(build());
+      await tester.pumpWidget(
+        GetMaterialApp(
+          home: const PengajuanPembiayaanView(),
+          getPages: [pinEntryPage()],
+        ),
+      );
       fillGoods(c);
-      await c.submit();
-      await tester.pump(const Duration(seconds: 1));
-      expect(c.fieldErrors['merk'], 'Merek tidak dikenal');
+      c.review();
+      await tester.pumpAndSettle();
+      expect(find.text('Konfirmasi kredit'), findsOneWidget);
+      expect(find.text('Angsuran per bulan'), findsWidgets);
+
+      await tester.ensureVisible(sheetButton('Lanjutkan'));
+      await tester.tap(sheetButton('Lanjutkan'));
+      await tester.pumpAndSettle();
+      await enterPin(tester, '123456');
+
+      expect(pinScreen, findsNothing);
+      expect(find.text('Konfirmasi kredit'), findsNothing);
+      expect(find.text('Merek tidak dikenal'), findsOneWidget);
+      expect(toasts.messages.single, contains('Data tidak valid'));
       await toasts.settle(tester);
     });
 
@@ -478,6 +516,7 @@ void main() {
               page: () => const PengajuanPembiayaanView(),
               binding: PengajuanPembiayaanBinding(),
             ),
+            pinEntryPage(),
           ],
         ),
       );
@@ -487,7 +526,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Asus Vivobook 14'), findsOneWidget);
 
-      await tester.tap(find.text('Butuh barang?'));
+      await tester.tap(find.text('Simulasi Kredit Barang'));
       await tester.pumpAndSettle();
       final simulation = Get.find<PembiayaanSimulasiController>();
       simulation.priceC.text = '5.000.000';
@@ -504,11 +543,11 @@ void main() {
       await tester.enterText(fields.at(2), 'Vivobook 14');
       await tester.tap(find.text('Lanjutkan'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).last, '123456');
-      await tester.ensureVisible(find.text('Ajukan Kredit').last);
-      await tester.tap(find.text('Ajukan Kredit').last);
-      await tester.pump(const Duration(seconds: 1));
+      await tester.ensureVisible(sheetButton('Lanjutkan'));
+      await tester.tap(sheetButton('Lanjutkan'));
       await tester.pumpAndSettle();
+      expect(find.text('Ajukan kredit Asus Vivobook 14'), findsOneWidget);
+      await enterPin(tester, '123456');
 
       expect(tester.takeException(), isNull);
       expect(Get.currentRoute, AppRoutes.loanList);
@@ -543,6 +582,14 @@ void main() {
               name: AppRoutes.pembiayaanDetail,
               page: () => const Scaffold(body: Text('DETAIL KREDIT')),
             ),
+            GetPage(
+              name: AppRoutes.loanSimulation,
+              page: () => const Scaffold(body: Text('SIMULASI DANA')),
+            ),
+            GetPage(
+              name: AppRoutes.pembiayaanSimulasi,
+              page: () => const Scaffold(body: Text('SIMULASI KREDIT')),
+            ),
           ],
         ),
       );
@@ -568,6 +615,45 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('DETAIL KREDIT'), findsOneWidget);
     });
+
+    testWidgets(
+      'kedua tombol simulasi tetap ada dan berfungsi di segmen kredit',
+      (tester) async {
+        screen(tester, size: const Size(320, 1200));
+        final services = api();
+        Get.put(LoanListController(service: services.loan));
+        await getIt.reset();
+        getIt.registerSingleton<PembiayaanService>(services.pembiayaan);
+        getIt.registerSingleton<LoanService>(services.loan);
+        LoanListBinding().dependencies();
+        await tester.pumpWidget(
+          GetMaterialApp(
+            home: const LoanListView(),
+            getPages: [
+              GetPage(
+                name: AppRoutes.loanSimulation,
+                page: () => const Scaffold(body: Text('SIMULASI DANA')),
+              ),
+              GetPage(
+                name: AppRoutes.pembiayaanSimulasi,
+                page: () => const Scaffold(body: Text('SIMULASI KREDIT')),
+              ),
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Kredit Barang')); // segmen
+        await tester.pumpAndSettle();
+        expect(find.text('Simulasi Dana Tunai'), findsOneWidget);
+        expect(find.text('Simulasi Kredit Barang'), findsOneWidget);
+
+        // Tombol dana tunai tetap ke simulasi dana, walau segmen kredit terbuka.
+        await tester.tap(find.text('Simulasi Dana Tunai'));
+        await tester.pumpAndSettle();
+        expect(find.text('SIMULASI DANA'), findsOneWidget);
+      },
+    );
   });
 
   group('PembiayaanDetailView', () {
@@ -593,7 +679,14 @@ void main() {
       expect(find.text('Toko Maju'), findsOneWidget);
       expect(find.text('Rp. 5.750.000'), findsOneWidget);
       expect(find.text('Biaya administrasi'), findsNothing); // nol
+      // Jadwal ada di tab sendiri, bukan di dasar halaman.
+      expect(find.text('Angsuran ke-1'), findsNothing);
+      await tester.tap(find.text('Jadwal'));
+      await tester.pumpAndSettle();
       expect(find.text('Angsuran ke-1'), findsOneWidget);
+      expect(find.text('Toko Maju'), findsNothing);
+      final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
+      expect(scaffold.backgroundColor, Colors.white); // seragam dengan lainnya
       expect(tester.takeException(), isNull);
     });
   });

@@ -6,7 +6,7 @@ import '../../../core/components/custom_text_field.dart';
 import '../../../core/components/error_retry_view.dart';
 import '../../../core/components/info_alert.dart';
 import '../../../core/components/page_header.dart';
-import '../../../core/components/pin_confirm_sheet.dart';
+import '../../../core/components/summary_box.dart';
 import '../../../core/components/quick_button.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/text_styles.dart';

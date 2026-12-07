@@ -2,14 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../../../core/components/custom_text_field.dart';
 import '../../../../core/components/photo_attachments.dart';
-import '../../../../core/components/pin_confirm_sheet.dart';
-import '../../../../core/theme/app_colors.dart';
+import '../../../../core/components/confirm_sheet.dart';
 import '../../../../core/theme/text_styles.dart';
 import '../../../../core/utils/app_utils.dart';
-import '../../../../routes/app_pages.dart';
 import '../../controllers/loan_apply_controller.dart';
 
-/// Lembar "Konfirmasi pengajuan": ringkasan, tujuan, foto pendukung, PIN.
+/// Lembar "Konfirmasi pengajuan": ringkasan, tujuan, foto pendukung, lalu
+/// layar PIN.
 class LoanApplySheet extends StatelessWidget {
   const LoanApplySheet({super.key, required this.controller});
 
@@ -19,21 +18,16 @@ class LoanApplySheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = controller;
     final sim = c.simulation!;
-    return PinConfirmSheet(
+    return ConfirmSheet(
       title: 'Konfirmasi pengajuan',
+      highlight: ('Jumlah pinjaman', AppUtils.formatRupiah(sim.principal)),
       rows: [
         ('Produk', sim.product.name),
-        ('Jumlah pinjaman', AppUtils.formatRupiah(sim.principal)),
         ('Tenor', '${sim.tenorMonths} bulan'),
         ('Angsuran per bulan', AppUtils.formatRupiah(sim.monthlyInstallment)),
         ('Dana diterima', AppUtils.formatRupiah(sim.netDisbursed)),
       ],
-      pinController: c.pinC,
-      pinError: c.pinError,
-      onPinChanged: c.onPinChanged,
-      openPinSetup: () async => await Get.toNamed(AppRoutes.transactionPin),
-      submitLabel: 'Kirim Pengajuan',
-      onSubmit: c.submit,
+      onContinue: c.confirm,
       children: [
         Obx(
           () => CustomTextField(
@@ -47,14 +41,7 @@ class LoanApplySheet extends StatelessWidget {
         ),
         const SizedBox(height: 20),
         Text('Foto pendukung (opsional)', style: AppTextStyles.label),
-        const SizedBox(height: 4),
-        Text(
-          'Maksimal 5 foto JPG/PNG, masing-masing 10 MB.',
-          style: AppTextStyles.poppinsCaption.copyWith(
-            color: AppColors.textSecondary,
-          ),
-        ),
-        const SizedBox(height: 2),
+        const SizedBox(height: 8),
         PhotoAttachments(
           photos: c.photos,
           onAdd: c.addPhoto,

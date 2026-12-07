@@ -20,6 +20,10 @@ class AppConstants {
   /// bisa diubah koperasi saat menyetujui, jadi di UI selalu disebut perkiraan.
   static const int biayaAdminTarik = 20000;
 
+  /// Pengganti nominal saat saldo disembunyikan (tombol mata di Home dan
+  /// tab Simpanan).
+  static const String maskedSaldo = 'Rp. ••••••';
+
   /// Role yang boleh masuk lewat aplikasi anggota ini.
   static const Set<String> allowedRoles = {'Anggota'};
 }

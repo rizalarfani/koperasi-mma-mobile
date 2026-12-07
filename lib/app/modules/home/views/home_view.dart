@@ -5,7 +5,9 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../core/components/app_bottom_nav.dart';
 import '../../../core/components/app_shimmer.dart';
 import '../../../core/components/error_retry_view.dart';
+import '../../../core/components/maroon_pattern.dart';
 import '../../../core/components/network_avatar.dart';
+import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/app_utils.dart';
 import '../../../routes/app_pages.dart';
@@ -81,6 +83,15 @@ class HomeView extends GetView<HomeController> {
   }
 }
 
+/// Ornamen kecil di sela baris profil dan kartu saldo (kartu menutup 50px
+/// terbawah header).
+const _headerPattern = MaroonPatternPainter(
+  plane: Offset(-100, -86),
+  triangle: Offset(-150, -60),
+  dashes: Offset(-62, -62),
+  dot: Offset(10, -74),
+);
+
 class _Header extends StatelessWidget {
   const _Header({required this.controller});
   final HomeController controller;
@@ -89,69 +100,75 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final top = MediaQuery.of(context).padding.top;
     final topPad = top > 0 ? top : 24.0;
-    return Container(
+    return SizedBox(
       height: 192,
       width: double.infinity,
-      padding: EdgeInsets.fromLTRB(20, topPad + 8, 20, 0),
-      decoration: const BoxDecoration(
-        color: AppColors.primary,
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(30)),
-      ),
-      alignment: Alignment.topLeft,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Stack(
         children: [
-          Obx(
-            () => NetworkAvatar(
-              path: controller.profile.value?.photo,
-              size: 60,
-              onLoadError: controller.session.refreshExpiredPhoto,
-            ),
+          // Latar marun tanpa lengkung di bawah, dengan ornamen ringan.
+          const Positioned.fill(child: MaroonPattern(painter: _headerPattern)),
+          Padding(
+            padding: EdgeInsets.fromLTRB(20, topPad + 8, 20, 0),
+            child: _content(),
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Obx(() {
-              if (!controller.hasHeaderData) return const _HeaderSkeleton();
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Selamat Datang',
-                    style: _poppins(
-                      14,
-                      FontWeight.w400,
-                      color: Colors.white,
-                      height: 20 / 14,
-                    ),
+        ],
+      ),
+    );
+  }
+
+  Widget _content() {
+    return Row(
+      children: [
+        Obx(
+          () => NetworkAvatar(
+            path: controller.profile.value?.photo,
+            size: 60,
+            onLoadError: controller.session.refreshExpiredPhoto,
+          ),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Obx(() {
+            if (!controller.hasHeaderData) return const _HeaderSkeleton();
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  AppUtils.orDash(controller.userName),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _poppins(
+                    18,
+                    FontWeight.w600,
+                    color: Colors.white,
+                    height: 26 / 18,
                   ),
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          AppUtils.orDash(controller.userName),
-                          overflow: TextOverflow.ellipsis,
-                          style: _poppins(
-                            18,
-                            FontWeight.w600,
-                            color: Colors.white,
-                            height: 26 / 18,
-                          ),
-                        ),
+                ),
+                Row(
+                  children: [
+                    Text(
+                      AppUtils.orDash(controller.memberRole),
+                      style: _poppins(
+                        14,
+                        FontWeight.w400,
+                        color: Colors.white,
+                        height: 20 / 14,
                       ),
-                      if (controller.isVerified) ...[
-                        const SizedBox(width: 6),
-                        SvgPicture.asset(
-                          'assets/icons/home_seal_check.svg',
-                          width: 20,
-                          height: 20,
-                        ),
-                      ],
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      Text(
-                        AppUtils.orDash(controller.memberRole),
+                    ),
+                    Container(
+                      width: 4,
+                      height: 4,
+                      margin: const EdgeInsets.symmetric(horizontal: 4),
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    Flexible(
+                      child: Text(
+                        AppUtils.orDash(controller.memberNumber),
+                        overflow: TextOverflow.ellipsis,
                         style: _poppins(
                           14,
                           FontWeight.w400,
@@ -159,50 +176,30 @@ class _Header extends StatelessWidget {
                           height: 20 / 14,
                         ),
                       ),
-                      Container(
-                        width: 4,
-                        height: 4,
-                        margin: const EdgeInsets.symmetric(horizontal: 4),
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      Flexible(
-                        child: Text(
-                          AppUtils.orDash(controller.memberNumber),
-                          overflow: TextOverflow.ellipsis,
-                          style: _poppins(
-                            14,
-                            FontWeight.w400,
-                            color: Colors.white,
-                            height: 20 / 14,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              );
-            }),
-          ),
-          // Tidak ada API notifikasi, jadi tanpa badge jumlah.
-          InkWell(
-            onTap: () => Get.toNamed(AppRoutes.notification),
-            child: SizedBox(
-              width: 37,
-              height: 37,
-              child: Center(
-                child: SvgPicture.asset(
-                  'assets/icons/home_bell.svg',
-                  width: 22,
-                  height: 27,
+                    ),
+                  ],
                 ),
+              ],
+            );
+          }),
+        ),
+        const SizedBox(width: 8),
+        // Tidak ada API notifikasi, jadi tanpa badge jumlah.
+        InkWell(
+          onTap: () => Get.toNamed(AppRoutes.notification),
+          child: SizedBox(
+            width: 37,
+            height: 37,
+            child: Center(
+              child: SvgPicture.asset(
+                'assets/icons/home_bell.svg',
+                width: 22,
+                height: 27,
               ),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -217,13 +214,11 @@ class _HeaderSkeleton extends StatelessWidget {
       baseColor: Color(0x33FFFFFF),
       highlightColor: Color(0x66FFFFFF),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(height: 3),
-          ShimmerBox(width: 90, height: 12),
-          SizedBox(height: 8),
           ShimmerBox(width: 170, height: 16),
-          SizedBox(height: 8),
+          SizedBox(height: 10),
           ShimmerBox(width: 120, height: 12),
         ],
       ),
@@ -235,67 +230,77 @@ class _BalanceCard extends StatelessWidget {
   const _BalanceCard({required this.controller});
   final HomeController controller;
 
+  static const _radius = BorderRadius.all(Radius.circular(16));
+
   @override
   Widget build(BuildContext context) {
     return Container(
       // Tinggi minimum: bertambah bila ukuran teks sistem diperbesar.
       constraints: const BoxConstraints(minHeight: 100),
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        boxShadow: const [
+        borderRadius: _radius,
+        boxShadow: [
           BoxShadow(
-            color: Color(0x1A1A1014),
-            blurRadius: 16,
-            offset: Offset(0, 4),
+            color: Color(0x1F681727), // bayangan bernuansa marun
+            blurRadius: 24,
+            offset: Offset(0, 8),
           ),
         ],
       ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          // Ketuk → rincian per jenis simpanan (atau muat ulang bila gagal).
-          onTap: controller.openSaldoDetail,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
-            child: Row(
-              children: [
-                Container(
-                  width: 60,
-                  height: 60,
-                  decoration: BoxDecoration(
-                    color: _roseSoft,
-                    borderRadius: BorderRadius.circular(8),
+      child: ClipRRect(
+        borderRadius: _radius,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            // Ketuk → rincian per jenis simpanan (atau muat ulang bila gagal).
+            onTap: controller.openSaldoDetail,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
+              child: Row(
+                children: [
+                  Container(
+                    width: 56,
+                    height: 56,
+                    decoration: BoxDecoration(
+                      color: _roseSoft,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    alignment: Alignment.center,
+                    child: SvgPicture.asset(
+                      'assets/icons/home_wallet.svg',
+                      width: 32,
+                      height: 32,
+                    ),
                   ),
-                  alignment: Alignment.center,
-                  child: SvgPicture.asset(
-                    'assets/icons/home_wallet.svg',
-                    width: 34,
-                    height: 34,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Total saldo simpanan',
+                          style: _poppins(
+                            12,
+                            FontWeight.w400,
+                            color: AppColors.textSecondary,
+                            height: 16 / 12,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Obx(() => _balanceAmount()),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Total saldo simpanan',
-                        style: _poppins(12, FontWeight.w400, height: 16 / 12),
-                      ),
-                      const SizedBox(height: 4),
-                      Obx(() => _balanceAmount()),
-                    ],
+                  const SizedBox(width: 4),
+                  SvgPicture.asset(
+                    'assets/icons/home_arrow_right.svg',
+                    width: 20,
+                    height: 20,
                   ),
-                ),
-                SvgPicture.asset(
-                  'assets/icons/home_arrow_right.svg',
-                  width: 20,
-                  height: 20,
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -321,12 +326,35 @@ class _BalanceCard extends StatelessWidget {
         ),
       );
     }
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Text(
-        AppUtils.formatRupiah(saldo.total),
-        style: _poppins(24, FontWeight.w600, height: 32 / 24),
-      ),
+    final hidden = controller.hideSaldo.value;
+    return Row(
+      children: [
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              hidden
+                  ? AppConstants.maskedSaldo
+                  : AppUtils.formatRupiah(saldo.total),
+              style: _poppins(24, FontWeight.w600, height: 32 / 24),
+            ),
+          ),
+        ),
+        const SizedBox(width: 2),
+        // Ikon mengikuti kolom password: mata = ketuk untuk menampilkan.
+        IconButton(
+          onPressed: controller.toggleSaldoVisibility,
+          tooltip: hidden ? 'Tampilkan saldo' : 'Sembunyikan saldo',
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+          iconSize: 20,
+          color: AppColors.textSecondary,
+          icon: Icon(
+            hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+          ),
+        ),
+      ],
     );
   }
 }

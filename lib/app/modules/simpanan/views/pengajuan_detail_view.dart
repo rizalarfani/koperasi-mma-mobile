@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import '../../../core/components/bottom_action_bar.dart';
 import '../../../core/components/detail_section.dart';
 import '../../../core/components/error_retry_view.dart';
 import '../../../core/components/page_header.dart';
@@ -15,7 +14,8 @@ import '../models/pengajuan.dart';
 import '../utils/pengajuan_process.dart';
 import 'pengajuan_saya_view.dart' show statusOf;
 
-/// Detail satu pengajuan: satu angka utama, proses, lalu rincian.
+/// Detail satu pengajuan: ringkasan datar di tengah (ikon, nominal, status),
+/// lalu kartu proses dan rincian bergaris.
 class PengajuanDetailView extends GetView<PengajuanDetailController> {
   const PengajuanDetailView({super.key});
 
@@ -24,7 +24,7 @@ class PengajuanDetailView extends GetView<PengajuanDetailController> {
     final c = controller;
     final isTarik = c.record.value is PengajuanTarik;
     return Scaffold(
-      backgroundColor: AppColors.pageTint,
+      backgroundColor: AppColors.surface,
       appBar: PageHeader(
         title: isTarik ? 'Detail Penarikan' : 'Detail Setoran',
       ),
@@ -36,14 +36,14 @@ class PengajuanDetailView extends GetView<PengajuanDetailController> {
           final error = c.error.value;
           return ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+            padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
             children: [
               if (error != null) ...[
                 ErrorRetryView(compact: true, message: error, onRetry: c.load),
                 const SizedBox(height: 12),
               ],
-              _Headline(item: item),
-              const SizedBox(height: 16),
+              _Summary(item: item),
+              const SizedBox(height: 24),
               DetailSection(
                 title: 'Proses',
                 children: [
@@ -55,117 +55,182 @@ class PengajuanDetailView extends GetView<PengajuanDetailController> {
               ),
               const SizedBox(height: 12),
               DetailSection(title: 'Rincian', children: _rows(item)),
+              if (c.cancelAction case final action?) ...[
+                const SizedBox(height: 16),
+                _ManageCard(action: action, onPressed: c.cancel),
+              ],
             ],
           );
         }),
       ),
-      bottomNavigationBar: Obx(() {
-        final action = c.cancelAction;
-        if (action == null) return const SizedBox.shrink();
-        return BottomActionBar(
-          child: OutlinedButton(
-            onPressed: c.cancel,
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(48),
-              foregroundColor: AppColors.error,
-              side: const BorderSide(color: AppColors.error),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-            child: Text(action.label),
-          ),
-        );
-      }),
     );
   }
 
-  List<Widget> _rows(Pengajuan item) => [
-    DetailRow(label: 'Jenis simpanan', value: item.jenisLabel),
-    if (item is PengajuanTarik) ...[
+  /// Baris rincian, dipisah garis tipis. Baris kosong tidak ditampilkan.
+  List<Widget> _rows(Pengajuan item) {
+    final kategori = item.jenis?.kategori;
+    final note = item.keterangan?.trim() ?? '';
+    final rows = <Widget>[
       DetailRow(
-        label: 'Biaya admin',
-        value: AppUtils.formatRupiah(item.biayaAdmin),
+        label: 'Jenis simpanan',
+        value: item.jenis?.nama ?? item.jenisLabel,
       ),
+      if (kategori != null) DetailRow(label: 'Kategori', value: kategori),
+      if (item is PengajuanTarik) ...[
+        DetailRow(
+          label: 'Biaya admin',
+          value: AppUtils.formatRupiah(item.biayaAdmin),
+        ),
+        DetailRow(
+          label: 'Dipotong dari saldo',
+          value: AppUtils.formatRupiah(item.totalDipotong),
+          emphasize: true,
+        ),
+        DetailRow(
+          label: 'Rekening tujuan',
+          value: [item.namaBank, item.noRekening].nonNulls.isEmpty
+              ? '-'
+              : [item.namaBank, item.noRekening].nonNulls.join(' · '),
+        ),
+      ],
+      if (item is PengajuanSetoran && item.jumlahDokumen > 0)
+        DetailRow(label: 'Lampiran', value: '${item.jumlahDokumen} foto'),
+      if (note.isNotEmpty) DetailRow(label: 'Keterangan', value: note),
       DetailRow(
-        label: 'Dipotong dari saldo',
-        value: AppUtils.formatRupiah(item.totalDipotong),
-        emphasize: true,
+        label: 'Tanggal pengajuan',
+        value: AppUtils.formatDateTime(item.createdAt),
       ),
-      DetailRow(
-        label: 'Rekening tujuan',
-        value: [item.namaBank, item.noRekening].nonNulls.isEmpty
-            ? '-'
-            : [item.namaBank, item.noRekening].nonNulls.join(' · '),
-      ),
-    ],
-    if (item is PengajuanSetoran) ...[
-      DetailRow(label: 'Lampiran', value: '${item.jumlahDokumen} foto'),
-      if (item.keterangan != null)
-        DetailRow(label: 'Keterangan', value: item.keterangan!),
-    ],
-    DetailRow(
-      label: 'Tanggal pengajuan',
-      value: AppUtils.formatDateTime(item.createdAt),
-    ),
-    DetailRow(label: 'ID pengajuan', value: AppUtils.orDash(item.uuid)),
-  ];
+    ];
+    return [
+      for (final (i, row) in rows.indexed) ...[
+        if (i > 0) const DetailDivider(),
+        row,
+      ],
+    ];
+  }
 }
 
-class _Headline extends StatelessWidget {
-  const _Headline({required this.item});
+/// Ringkasan di tengah: ikon jenis, label, nominal marun, dan chip status.
+class _Summary extends StatelessWidget {
+  const _Summary({required this.item});
 
   final Pengajuan item;
 
   @override
   Widget build(BuildContext context) {
-    final soft = AppTextStyles.poppinsCaption.copyWith(color: Colors.white70);
+    final isTarik = item is PengajuanTarik;
+    final status = statusOf(item);
+    final tone = BadgeTone.fromStatus(status);
+    return Column(
+      children: [
+        Container(
+          width: 56,
+          height: 56,
+          decoration: BoxDecoration(
+            color: AppColors.alertBackground,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Icon(
+            isTarik ? Icons.north_east_rounded : Icons.autorenew_rounded,
+            size: 28,
+            color: AppColors.primary,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          isTarik ? 'Nominal diterima' : 'Setoran per bulan',
+          textAlign: TextAlign.center,
+          style: AppTextStyles.poppinsBody.copyWith(
+            color: AppColors.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 2),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            AppUtils.formatRupiah(item.nominal),
+            style: AppTextStyles.poppinsHeading.copyWith(
+              color: AppColors.primary,
+              fontSize: 30,
+              height: 40 / 30,
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          decoration: BoxDecoration(
+            color: tone.background,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          // Latar chip sudah berwarna, jadi cukup teks (tanpa titik).
+          child: Text(
+            status ?? 'Tidak diketahui',
+            style: AppTextStyles.poppinsCaption.copyWith(
+              color: tone.foreground,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Aksi yang sulit dibatalkan (hentikan setoran / batalkan pengajuan): kecil
+/// dan di akhir isi halaman, bukan tombol selebar layar yang menempel di bawah.
+/// Ketukan hanya membuka lembar konfirmasi geser.
+class _ManageCard extends StatelessWidget {
+  const _ManageCard({required this.action, required this.onPressed});
+
+  final CancelAction action;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.primary,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.listDivider),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  item is PengajuanTarik
-                      ? 'Nominal diterima'
-                      : 'Setoran per bulan',
-                  style: AppTextStyles.poppinsBody.copyWith(
-                    color: Colors.white70,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 140),
-                child: StatusBadge(
-                  onDark: true,
-                  label: statusOf(item) ?? 'Tidak diketahui',
-                  tone: BadgeTone.fromStatus(statusOf(item)),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          FittedBox(
-            fit: BoxFit.scaleDown,
+          Semantics(
+            header: true,
             child: Text(
-              AppUtils.formatRupiah(item.nominal),
-              style: AppTextStyles.poppinsHeading.copyWith(
-                color: Colors.white,
-                fontSize: 30,
-                height: 40 / 30,
+              action.sectionTitle,
+              style: AppTextStyles.poppinsBodySemiBold,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            action.sectionMessage,
+            style: AppTextStyles.poppinsBody.copyWith(
+              color: AppColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 14),
+          OutlinedButton.icon(
+            onPressed: onPressed,
+            icon: Icon(
+              action.isStop
+                  ? Icons.stop_circle_outlined
+                  : Icons.cancel_outlined,
+              size: 20,
+            ),
+            label: Text(action.label),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.primary,
+              side: const BorderSide(color: AppColors.primary),
+              minimumSize: const Size(0, 44),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
               ),
             ),
           ),
-          Text(item.jenisLabel, style: soft),
         ],
       ),
     );

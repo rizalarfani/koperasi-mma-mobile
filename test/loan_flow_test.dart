@@ -16,8 +16,10 @@ import 'package:koperasi/app/modules/loan/models/loan_product.dart';
 import 'package:koperasi/app/modules/loan/models/loan_simulation.dart';
 import 'package:koperasi/app/core/utils/photo_attachment_mixin.dart';
 import 'package:koperasi/app/modules/loan/views/widgets/loan_apply_sheet.dart';
+import 'package:koperasi/app/modules/pin_entry/controllers/pin_entry_controller.dart';
 
 import 'helpers/fake_api.dart';
+import 'helpers/pin_keypad.dart';
 import 'helpers/test_storage.dart';
 import 'helpers/toast_recorder.dart';
 
@@ -407,47 +409,43 @@ void main() {
             name: '/home',
             page: () => const Scaffold(body: Text('BERANDA')),
           ),
+          pinEntryPage(),
         ],
       ),
     );
+
+    /// "Lanjutkan" di lembar → layar PIN → ketik [pin]. Menunggu `confirm`.
+    Future<void> confirmWithPin(
+      WidgetTester tester,
+      LoanApplyController c, [
+      String pin = '123456',
+    ]) async {
+      final done = c.confirm();
+      await tester.pumpAndSettle();
+      expect(pinScreen, findsOneWidget);
+      await enterPin(tester, pin);
+      if (pinScreen.evaluate().isNotEmpty) await cancelPin(tester);
+      await done;
+    }
 
     String bodyOf(http.Request r) =>
         utf8.decode(r.bodyBytes, allowMalformed: true);
 
     testWidgets(
-      'PIN kosong, kurang dari 6 digit, atau bukan angka → galat, TANPA request',
+      'tujuan lebih dari 1000 karakter → galat, layar PIN tidak dibuka; tepat 1000 diterima',
       (tester) async {
         await pumpApp(tester);
         final c = build();
-        for (final pin in ['', '12345', '1234567', 'abcdef', '12 456']) {
-          c.pinC.text = pin;
-          await c.submit();
-          expect(
-            c.pinError.value,
-            'PIN harus 6 digit angka.',
-            reason: 'pin="$pin"',
-          );
-        }
-        expect(requests, isEmpty);
-        await toasts.settle(tester);
-      },
-    );
-
-    testWidgets(
-      'tujuan lebih dari 1000 karakter → galat, TANPA request; tepat 1000 diterima',
-      (tester) async {
-        await pumpApp(tester);
-        final c = build();
-        c.pinC.text = '123456';
         c.purposeC.text = 'a' * 1001;
-        await c.submit();
+        await c.confirm();
+        await tester.pumpAndSettle();
         expect(c.purposeError.value, 'Maksimal 1000 karakter.');
+        expect(pinScreen, findsNothing);
         expect(requests, isEmpty);
 
         c.purposeC.text = 'a' * 1000;
         c.onPurposeChanged('');
-        await c.submit();
-        await tester.pump(const Duration(seconds: 1));
+        await confirmWithPin(tester, c);
         expect(requests, hasLength(1));
         await toasts.settle(tester);
       },
@@ -458,26 +456,27 @@ void main() {
     ) async {
       await pumpApp(tester);
       final c = build(withSimulation: false);
-      c.pinC.text = '123456';
-      await c.submit();
+      await c.confirm();
       c.openSheet();
+      await tester.pumpAndSettle();
       expect(requests, isEmpty);
-      expect(c.pinError.value, isNull);
+      expect(pinScreen, findsNothing);
     });
 
     testWidgets(
-      'sukses: kirim multipart lengkap, toast sukses, PIN dikosongkan, ke beranda',
+      'sukses: layar PIN → multipart lengkap, toast sukses, ke beranda',
       (tester) async {
         await pumpApp(tester);
         final c = build();
         c.photos.add(_image('ktp.png'));
         c.photos.add(_image('slip.png'));
         c.purposeC.text = '  Modal usaha  ';
-        c.pinC.text = '654321';
 
-        await c.submit();
-        await tester.pump(const Duration(seconds: 1));
+        final done = c.confirm();
         await tester.pumpAndSettle();
+        expect(find.text('Ajukan pinjaman Rp. 12.000.000'), findsOneWidget);
+        await enterPin(tester, '654321');
+        await done;
 
         final body = bodyOf(requests.single);
         expect(requests.single.url.path, '/api/v1/pinjaman/pengajuan');
@@ -488,7 +487,6 @@ void main() {
         expect(body, contains('name="dokumen"; filename="slip.png"'));
         expect(body, contains('12000000'));
         expect(body, contains(_uuid));
-        expect(c.pinC.text, isEmpty);
         expect(toasts.messages, ['Berhasil\nPengajuan pinjaman terkirim']);
         expect(
           toasts.toasts.single.backgroundColor,
@@ -496,12 +494,14 @@ void main() {
           reason: 'toast sukses bergaya bawaan (hitam)',
         );
         expect(find.text('BERANDA'), findsOneWidget);
+        // Layar PIN sudah ditutup: PIN tidak hidup lebih lama.
+        expect(Get.isRegistered<PinEntryController>(), isFalse);
         await toasts.settle(tester);
       },
     );
 
     testWidgets(
-      'PIN salah (401) → galat di kolom PIN, PIN dikosongkan, tetap di halaman',
+      'PIN salah (401) → pesan di layar PIN tanpa toast, tetap di layar, tidak ke beranda',
       (tester) async {
         await pumpApp(tester);
         respond = (_) async => jsonResponse(401, {
@@ -511,25 +511,21 @@ void main() {
           },
         });
         final c = build();
-        c.pinC.text = '111111';
+        final done = c.confirm();
+        await tester.pumpAndSettle();
+        await enterPin(tester, '111111');
 
-        await c.submit();
-        await tester.pump(const Duration(seconds: 1));
-
-        expect(c.pinError.value, 'PIN yang dimasukkan salah.');
-        expect(c.pinC.text, isEmpty);
+        expect(find.text('PIN yang dimasukkan salah.'), findsOneWidget);
+        expect(pinScreen, findsOneWidget);
         expect(find.text('BERANDA'), findsNothing);
-        expect(toasts.messages.single, contains('PIN yang dimasukkan salah.'));
-        expect(
-          toasts.toasts.single.backgroundColor,
-          isNotNull,
-          reason: 'toast error berwarna',
-        );
-        await toasts.settle(tester);
+        expect(toasts.messages, isEmpty);
+        expect(requests, hasLength(1));
+        await cancelPin(tester);
+        await done;
       },
     );
 
-    testWidgets('"PIN belum diatur" (400) → galat di kolom PIN', (
+    testWidgets('"PIN belum diatur" (400) → pesan dan tombol Atur PIN', (
       tester,
     ) async {
       await pumpApp(tester);
@@ -540,71 +536,56 @@ void main() {
         },
       });
       final c = build();
-      c.pinC.text = '111111';
-      await c.submit();
-      await tester.pump(const Duration(seconds: 1));
+      final done = c.confirm();
+      await tester.pumpAndSettle();
+      await enterPin(tester, '111111');
       expect(
-        c.pinError.value,
-        'PIN belum diatur. Silakan atur PIN terlebih dahulu.',
+        find.text('PIN belum diatur. Silakan atur PIN terlebih dahulu.'),
+        findsOneWidget,
       );
-      await toasts.settle(tester);
+      expect(find.text('Atur PIN'), findsOneWidget);
+      await cancelPin(tester);
+      await done;
     });
 
-    testWidgets(
-      'masih ada pengajuan menunggu (400) → toast, PIN TIDAK dianggap salah',
-      (tester) async {
+    for (final (name, status, code, msg) in [
+      (
+        'masih ada pengajuan menunggu (400): "pinjaman" bukan "PIN"',
+        400,
+        'BAD_REQUEST',
+        "Anda masih memiliki pengajuan pinjaman yang berstatus 'Menunggu Persetujuan'.",
+      ),
+      (
+        'status bukan Aktif (403)',
+        403,
+        'FORBIDDEN',
+        "Pengajuan pinjaman gagal. Status keanggotaan Anda saat ini adalah 'Menunggu Verifikasi'.",
+      ),
+    ]) {
+      testWidgets('$name → toast pesan server, layar PIN ditutup', (
+        tester,
+      ) async {
         await pumpApp(tester);
-        const msg =
-            "Anda masih memiliki pengajuan pinjaman yang berstatus 'Menunggu Persetujuan'.";
-        respond = (_) async => jsonResponse(400, {
-          'error': {'code': 'BAD_REQUEST', 'message': msg},
+        respond = (_) async => jsonResponse(status, {
+          'error': {'code': code, 'message': msg},
         });
         final c = build();
-        c.pinC.text = '123456';
-
-        await c.submit();
-        await tester.pump(const Duration(seconds: 1));
-
-        expect(c.pinError.value, isNull, reason: '"pinjaman" bukan "PIN"');
-        expect(
-          c.pinC.text,
-          '123456',
-          reason: 'PIN benar tidak perlu diketik ulang',
-        );
+        await confirmWithPin(tester, c);
+        expect(pinScreen, findsNothing);
         expect(toasts.messages.single, contains(msg));
         expect(find.text('BERANDA'), findsNothing);
         await toasts.settle(tester);
-      },
-    );
-
-    testWidgets('status bukan Aktif (403) → toast pesan server', (
-      tester,
-    ) async {
-      await pumpApp(tester);
-      const msg =
-          "Pengajuan pinjaman gagal. Status keanggotaan Anda saat ini adalah 'Menunggu Verifikasi'.";
-      respond = (_) async => jsonResponse(403, {
-        'error': {'code': 'FORBIDDEN', 'message': msg},
       });
-      final c = build();
-      c.pinC.text = '123456';
-      await c.submit();
-      await tester.pump(const Duration(seconds: 1));
-      expect(c.pinError.value, isNull);
-      expect(toasts.messages.single, contains(msg));
-      await toasts.settle(tester);
-    });
+    }
 
-    testWidgets('tanpa koneksi → toast, PIN tetap, tidak crash', (
+    testWidgets('tanpa koneksi → toast, layar PIN ditutup, tidak crash', (
       tester,
     ) async {
       await pumpApp(tester);
       respond = (_) async => throw http.ClientException('putus');
       final c = build();
-      c.pinC.text = '123456';
-      await c.submit();
-      await tester.pump(const Duration(seconds: 1));
-      expect(c.pinC.text, '123456');
+      await confirmWithPin(tester, c);
+      expect(pinScreen, findsNothing);
       expect(toasts.toasts, hasLength(1));
       await toasts.settle(tester);
     });
@@ -618,12 +599,9 @@ void main() {
         },
       });
       final c = build();
-      c.pinC.text = '987654';
-      await c.submit();
-      await tester.pump(const Duration(seconds: 1));
+      await confirmWithPin(tester, c, '987654');
       expect(toasts.messages.join(), isNot(contains('987654')));
-      expect(c.pinError.value, isNot(contains('987654')));
-      await toasts.settle(tester);
+      expect(find.textContaining('987654'), findsNothing);
     });
 
     testWidgets(
@@ -719,6 +697,7 @@ void main() {
               name: '/home',
               page: () => const Scaffold(body: Text('BERANDA')),
             ),
+            pinEntryPage(),
           ],
         ),
       );
@@ -735,38 +714,24 @@ void main() {
         expect(find.text('12 bulan'), findsOneWidget);
         expect(find.text('Rp. 1.120.000'), findsOneWidget);
         expect(find.text('Rp. 11.880.000'), findsOneWidget);
-        expect(find.text('Kirim Pengajuan'), findsOneWidget);
+        expect(find.text('Jumlah pinjaman'), findsOneWidget); // angka utama
+        expect(find.text('Lanjutkan'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
 
-    testWidgets('PIN disembunyikan, hanya angka, maksimal 6 digit', (
+    testWidgets('lembar tanpa kolom PIN; Lanjutkan membuka layar PIN tanpa request', (
       tester,
     ) async {
-      final c = await pumpSheet(tester);
-      final pinField = find.byType(TextField).last;
-      expect(tester.widget<TextField>(pinField).obscureText, isTrue);
-      await tester.enterText(pinField, '12ab34567890');
-      await tester.pump();
-      expect(c.pinC.text, '123456');
+      await pumpSheet(tester);
+      expect(find.byType(TextField), findsOneWidget); // hanya tujuan
+      await tester.ensureVisible(find.text('Lanjutkan'));
+      await tester.tap(find.text('Lanjutkan'));
+      await tester.pumpAndSettle();
+      expect(pinScreen, findsOneWidget);
+      expect(requests, isEmpty);
+      await cancelPin(tester);
     });
-
-    testWidgets(
-      'Kirim dengan PIN pendek → galat tampil di bawah kolom, tanpa request',
-      (tester) async {
-        await pumpSheet(tester);
-        await tester.ensureVisible(find.text('Kirim Pengajuan'));
-        await tester.tap(find.text('Kirim Pengajuan'));
-        await tester.pump();
-        expect(find.text('PIN harus 6 digit angka.'), findsOneWidget);
-        expect(requests, isEmpty);
-
-        // Mengetik lagi menghapus galat.
-        await tester.enterText(find.byType(TextField).last, '1');
-        await tester.pump();
-        expect(find.text('PIN harus 6 digit angka.'), findsNothing);
-      },
-    );
 
     testWidgets(
       'foto yang ditambah tampil sebagai kotak kecil dan bisa dihapus',
@@ -782,15 +747,16 @@ void main() {
       },
     );
 
-    testWidgets('PIN benar → request terkirim dari lembar', (tester) async {
-      final c = await pumpSheet(tester);
-      await tester.enterText(find.byType(TextField).last, '123456');
-      await tester.ensureVisible(find.text('Kirim Pengajuan'));
-      await tester.tap(find.text('Kirim Pengajuan'));
-      await tester.pump(const Duration(seconds: 1));
+    testWidgets('Lanjutkan → PIN benar → request terkirim, ke beranda', (
+      tester,
+    ) async {
+      await pumpSheet(tester);
+      await tester.ensureVisible(find.text('Lanjutkan'));
+      await tester.tap(find.text('Lanjutkan'));
       await tester.pumpAndSettle();
+      await enterPin(tester, '123456');
       expect(requests, hasLength(1));
-      expect(c.pinC.text, isEmpty);
+      expect(find.text('BERANDA'), findsOneWidget);
       await toasts.settle(tester);
     });
   });

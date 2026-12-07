@@ -13,8 +13,15 @@ class SessionStorage {
   static const _kRefreshToken = 'auth_refresh_token';
   static const _kUser = 'auth_user';
   static const _kRemember = 'auth_remember';
+  static const _kHideSaldo = 'pref_hide_saldo';
 
   final GetStorage _box;
+
+  /// Pilihan "sembunyikan saldo" di Home. Ini preferensi perangkat, bukan
+  /// bagian sesi, jadi sengaja tidak ikut dihapus oleh [clear].
+  bool get hideSaldo => _box.read<bool>(_kHideSaldo) ?? false;
+
+  Future<void> saveHideSaldo(bool value) => _box.write(_kHideSaldo, value);
 
   String? get token => _box.read<String>(_kToken);
   String? get refreshToken => _box.read<String>(_kRefreshToken);

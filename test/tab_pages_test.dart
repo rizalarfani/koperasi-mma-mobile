@@ -1,8 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
+import 'package:koperasi/app/core/components/action_card.dart';
+import 'package:koperasi/app/core/components/detail_section.dart';
+import 'package:koperasi/app/core/components/maroon_pattern.dart';
+import 'package:koperasi/app/core/components/maroon_tab_header.dart';
 import 'package:koperasi/app/core/components/status_badge.dart';
+import 'package:koperasi/app/core/components/tab_page_header.dart';
+import 'package:koperasi/app/core/theme/app_colors.dart';
 import 'package:koperasi/app/data/local/session_storage.dart';
+import 'package:koperasi/app/modules/home/controllers/home_controller.dart';
 import 'package:koperasi/app/modules/home/models/saldo_simpanan.dart';
 import 'package:koperasi/app/modules/home/models/transaksi_simpanan.dart';
 import 'package:koperasi/app/modules/loan/controllers/loan_detail_controller.dart';
@@ -10,6 +17,7 @@ import 'package:koperasi/app/modules/loan/controllers/loan_list_controller.dart'
 import 'package:koperasi/app/modules/loan/models/loan_record.dart';
 import 'package:koperasi/app/modules/loan/views/loan_detail_view.dart';
 import 'package:koperasi/app/modules/loan/views/loan_list_view.dart';
+import 'package:koperasi/app/modules/loan/views/widgets/loan_detail_widgets.dart';
 import 'package:koperasi/app/modules/simpanan/controllers/simpanan_controller.dart';
 import 'package:koperasi/app/modules/simpanan/controllers/simpanan_detail_controller.dart';
 import 'package:koperasi/app/modules/simpanan/views/simpanan_detail_view.dart';
@@ -18,6 +26,7 @@ import 'package:koperasi/app/modules/transaksi/controllers/transaksi_controller.
 import 'package:koperasi/app/modules/transaksi/models/transaksi_item.dart';
 import 'package:koperasi/app/modules/transaksi/views/transaksi_detail_view.dart';
 import 'package:koperasi/app/modules/transaksi/views/transaksi_view.dart';
+import 'package:koperasi/app/modules/transaksi/views/widgets/transaksi_row.dart';
 import 'package:koperasi/app/routes/app_pages.dart';
 
 import 'helpers/fake_api.dart';
@@ -33,6 +42,10 @@ List<GetPage> _stubPages() => [
     AppRoutes.loanDetail,
     AppRoutes.simpananDetail,
     AppRoutes.loanSimulation,
+    AppRoutes.pembiayaanSimulasi,
+    AppRoutes.setoranRutin,
+    AppRoutes.tarikDana,
+    AppRoutes.pengajuanSaya,
     AppRoutes.transaksi,
   ])
     GetPage(
@@ -71,6 +84,34 @@ void main() {
     await tester.tap(f);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
+  }
+
+  /// Mengetuk tiap kotak [ActionCard] di dua titik yang dulu mati: tepi atas
+  /// kotak dan tengah ikon (keduanya di 50px teratas kartu, yang menjorok ke
+  /// header). Tiap ketukan harus membuka rute kotaknya.
+  Future<void> expectEveryTileOpens(
+    WidgetTester tester,
+    List<String> routes,
+  ) async {
+    final tiles = find.descendant(
+      of: find.byType(ActionCard),
+      matching: find.byType(InkWell),
+    );
+    expect(tiles, findsNWidgets(routes.length));
+    for (var i = 0; i < routes.length; i++) {
+      final rect = tester.getRect(tiles.at(i));
+      for (final (name, y) in [
+        ('tepi atas kotak', rect.top + 6),
+        ('tengah ikon', rect.top + 16 + 26), // padding 16 + setengah petak 52
+      ]) {
+        await tester.tapAt(Offset(rect.center.dx, y));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(Get.currentRoute, routes[i], reason: 'kotak ${i + 1}, $name');
+        Get.back();
+        await tester.pumpAndSettle();
+      }
+    }
   }
 
   group('StatusBadge', () {
@@ -495,11 +536,18 @@ void main() {
           {'jenis_simpanan': 'Sukarela', 'saldo': 250000},
         ]),
       );
-      Get.put(SimpananController(service: api.simpanan));
+      Get.put(
+        SimpananController(
+          simpanan: api.simpanan,
+          session: api.sessionService(),
+        ),
+      );
       await pump(tester, const SimpananView());
 
+      expect(find.text('Simpanan'), findsOneWidget); // judul header
       expect(find.text('Rp. 1.000.000'), findsOneWidget);
-      expect(find.text('Diperbarui 20 Nov 2026'), findsOneWidget);
+      // Tanggal pembaruan dihapus atas permintaan pengguna (2026-12-05).
+      expect(find.textContaining('Diperbarui'), findsNothing);
       expect(find.text('Simpanan Pokok'), findsOneWidget);
       expect(find.text('Simpanan Wajib'), findsOneWidget);
       expect(find.text('Simpanan Sukarela'), findsOneWidget);
@@ -521,13 +569,74 @@ void main() {
           {'jenis_simpanan': 'Pokok', 'saldo': 100},
         ]),
       );
-      Get.put(SimpananController(service: api.simpanan));
+      Get.put(
+        SimpananController(
+          simpanan: api.simpanan,
+          session: api.sessionService(),
+        ),
+      );
       await pump(tester, const SimpananView());
       await tapText(tester, 'Simpanan Pokok');
       expect(
         find.text('TUJUAN ${AppRoutes.simpananDetail} _Map<String, Object>'),
         findsOneWidget,
       );
+    });
+
+    testWidgets(
+      'kartu aksi: ketuk ikon dan tepi atas kotak membuka halamannya',
+      (tester) async {
+        final api = buildApi(
+          storage,
+          saldo([
+            {'jenis_simpanan': 'Pokok', 'saldo': 100},
+          ]),
+        );
+        Get.put(
+          SimpananController(
+            simpanan: api.simpanan,
+            session: api.sessionService(),
+          ),
+        );
+        await pump(tester, const SimpananView());
+        await expectEveryTileOpens(tester, [
+          AppRoutes.setoranRutin,
+          AppRoutes.tarikDana,
+          AppRoutes.pengajuanSaya,
+        ]);
+      },
+    );
+
+    testWidgets('pembaca layar: kartu jenis bisa dibuka lewat semantik', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final api = buildApi(
+        storage,
+        saldo([
+          {'jenis_simpanan': 'Pokok', 'saldo': 100},
+        ]),
+      );
+      Get.put(
+        SimpananController(
+          simpanan: api.simpanan,
+          session: api.sessionService(),
+        ),
+      );
+      await pump(tester, const SimpananView());
+      final card = find.bySemanticsLabel(RegExp('^Simpanan Pokok, '));
+      expect(
+        tester.getSemantics(card),
+        containsSemantics(isButton: true, hasTapAction: true),
+      );
+      tester.semantics.tap(find.semantics.byLabel(RegExp('^Simpanan Pokok, ')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(
+        find.text('TUJUAN ${AppRoutes.simpananDetail} _Map<String, Object>'),
+        findsOneWidget,
+      );
+      semantics.dispose();
     });
 
     testWidgets('galat → pesan dan Coba Lagi', (tester) async {
@@ -543,12 +652,19 @@ void main() {
           'meta': {'total_saldo': 0},
         });
       });
-      Get.put(SimpananController(service: api.simpanan));
+      Get.put(
+        SimpananController(
+          simpanan: api.simpanan,
+          session: api.sessionService(),
+        ),
+      );
       await pump(tester, const SimpananView());
       expect(find.text('Saldo gagal'), findsOneWidget);
+      expect(find.text('Gagal dimuat'), findsOneWidget); // di header
       fail = false;
       await tapText(tester, 'Coba Lagi');
       expect(find.text('Saldo gagal'), findsNothing);
+      expect(find.text('Gagal dimuat'), findsNothing);
       expect(find.text('Simpanan Pokok'), findsOneWidget);
     });
 
@@ -556,7 +672,12 @@ void main() {
       tester,
     ) async {
       final api = buildApi(storage, saldo([], total: 0));
-      Get.put(SimpananController(service: api.simpanan));
+      Get.put(
+        SimpananController(
+          simpanan: api.simpanan,
+          session: api.sessionService(),
+        ),
+      );
       await pump(tester, const SimpananView());
       expect(find.text('Rp. 0'), findsNWidgets(4));
     });
@@ -568,22 +689,194 @@ void main() {
           {'jenis_simpanan': 'Pokok', 'saldo': 9999999999999},
         ]),
       );
-      Get.put(SimpananController(service: api.simpanan));
+      Get.put(
+        SimpananController(
+          simpanan: api.simpanan,
+          session: api.sessionService(),
+        ),
+      );
       await pump(tester, const SimpananView(), size: const Size(320, 640));
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('"Lihat semua transaksi" pindah ke tab Transaksi', (
+    testWidgets(
+      'latar marun setinggi header Home (192) dan kartu aksi menutup 50px bawahnya',
+      (tester) async {
+        final api = buildApi(
+          storage,
+          saldo([
+            {'jenis_simpanan': 'Pokok', 'saldo': 1000},
+          ]),
+        );
+        Get.put(
+          SimpananController(
+            simpanan: api.simpanan,
+            session: api.sessionService(),
+          ),
+        );
+        await pump(tester, const SimpananView());
+
+        final header = tester.getRect(find.byType(MaroonPattern));
+        expect(header.height, 192);
+        final card = tester.getRect(
+          find.ancestor(
+            of: find.text('Setor Rutin'),
+            matching: find.byType(IntrinsicHeight),
+          ),
+        );
+        expect(card.top, header.bottom - 50);
+        expect(
+          find.byType(VerticalDivider),
+          findsNWidgets(2),
+        ); // pemisah antar tombol
+      },
+    );
+
+    testWidgets('teks besar: latar marun ikut memanjang, tidak overflow', (
       tester,
     ) async {
-      final api = buildApi(storage, saldo([], total: 0));
-      Get.put(SimpananController(service: api.simpanan));
-      await pump(tester, const SimpananView());
-      await tapText(tester, 'Lihat semua transaksi');
-      expect(
-        find.textContaining('TUJUAN ${AppRoutes.transaksi}'),
-        findsOneWidget,
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final api = buildApi(
+        storage,
+        saldo([
+          {'jenis_simpanan': 'Pokok', 'saldo': 9999999999999},
+        ]),
       );
+      Get.put(
+        SimpananController(
+          simpanan: api.simpanan,
+          session: api.sessionService(),
+        ),
+      );
+      await pump(tester, const SimpananView(), size: const Size(320, 1400));
+
+      expect(tester.takeException(), isNull);
+      final header = tester.getRect(find.byType(MaroonPattern));
+      expect(header.height, greaterThan(192));
+      // Nominal tetap di atas kartu aksi (tidak tertutup).
+      final total = tester.getRect(find.text('Rp. 9.999.999.999.999').first);
+      final card = tester.getRect(
+        find.ancestor(
+          of: find.text('Setor Rutin'),
+          matching: find.byType(IntrinsicHeight),
+        ),
+      );
+      expect(total.bottom, lessThanOrEqualTo(card.top));
+    });
+
+    testWidgets(
+      'tombol mata menyamarkan total dan nominal per jenis; persen tetap tampil',
+      (tester) async {
+        final api = buildApi(
+          storage,
+          saldo([
+            {'jenis_simpanan': 'Pokok', 'saldo': 750000},
+            {'jenis_simpanan': 'Sukarela', 'saldo': 250000},
+          ]),
+        );
+        Get.put(
+          SimpananController(
+            simpanan: api.simpanan,
+            session: api.sessionService(),
+          ),
+        );
+        await pump(tester, const SimpananView());
+        expect(find.text('Rp. 1.000.000'), findsOneWidget);
+        expect(find.text('Rp. ••••••'), findsNothing);
+
+        await tester.tap(find.byTooltip('Sembunyikan saldo'));
+        await tester.pump();
+        expect(find.text('Rp. 1.000.000'), findsNothing);
+        expect(find.text('Rp. 750.000'), findsNothing);
+        expect(find.text('Rp. ••••••'), findsNWidgets(4)); // total + 3 jenis
+        expect(find.text('75% dari total saldo'), findsOneWidget);
+        expect(storage.hideSaldo, isTrue);
+
+        await tester.tap(find.byTooltip('Tampilkan saldo'));
+        await tester.pump();
+        expect(find.text('Rp. 1.000.000'), findsOneWidget);
+        expect(find.text('Rp. ••••••'), findsNothing);
+        expect(storage.hideSaldo, isFalse);
+      },
+    );
+
+    testWidgets('pilihan tersimpan dipakai saat tab dibuka', (tester) async {
+      await storage.saveHideSaldo(true);
+      final api = buildApi(
+        storage,
+        saldo([
+          {'jenis_simpanan': 'Pokok', 'saldo': 500},
+        ]),
+      );
+      Get.put(
+        SimpananController(
+          simpanan: api.simpanan,
+          session: api.sessionService(),
+        ),
+      );
+      await pump(tester, const SimpananView());
+      expect(find.text('Rp. ••••••'), findsNWidgets(4));
+      expect(find.text('Rp. 500'), findsNothing);
+      expect(find.byTooltip('Tampilkan saldo'), findsOneWidget);
+    });
+
+    testWidgets('saldo gagal → header "Gagal dimuat" tanpa tombol mata', (
+      tester,
+    ) async {
+      final api = buildApi(
+        storage,
+        (req) async => jsonResponse(500, {
+          'error': {'code': 'X', 'message': 'Saldo gagal'},
+        }),
+      );
+      Get.put(
+        SimpananController(
+          simpanan: api.simpanan,
+          session: api.sessionService(),
+        ),
+      );
+      await pump(tester, const SimpananView());
+      expect(find.text('Gagal dimuat'), findsOneWidget);
+      expect(find.byTooltip('Sembunyikan saldo'), findsNothing);
+      expect(find.byTooltip('Tampilkan saldo'), findsNothing);
+    });
+
+    test('Home dan Simpanan berbagi satu status sembunyi saldo', () {
+      final api = buildApi(storage, saldo([]));
+      final session = api.sessionService();
+      final home = HomeController(
+        simpanan: api.simpanan,
+        master: api.master,
+        session: session,
+      );
+      final simpanan = SimpananController(
+        simpanan: api.simpanan,
+        session: session,
+      );
+
+      home.toggleSaldoVisibility();
+      expect(simpanan.hideSaldo.value, isTrue);
+      expect(storage.hideSaldo, isTrue);
+
+      simpanan.toggleSaldoVisibility();
+      expect(home.hideSaldo.value, isFalse);
+      expect(storage.hideSaldo, isFalse);
+    });
+
+    // Tombol "Lihat semua transaksi" dihapus pengguna dari tab Simpanan
+    // (2026-12-05); tab Transaksi tetap terjangkau lewat bottom nav.
+    testWidgets('tanpa tombol "Lihat semua transaksi"', (tester) async {
+      final api = buildApi(storage, saldo([], total: 0));
+      Get.put(
+        SimpananController(
+          simpanan: api.simpanan,
+          session: api.sessionService(),
+        ),
+      );
+      await pump(tester, const SimpananView());
+      expect(find.text('Simpanan Pokok'), findsOneWidget); // body termuat
+      expect(find.text('Lihat semua transaksi'), findsNothing);
     });
   });
 
@@ -624,14 +917,62 @@ void main() {
         0.5,
       );
       expect(find.text('Simpanan Pokok'), findsWidgets);
-      expect(find.text('Rp. 1.000.000'), findsWidgets);
+      expect(find.text('Saldo Simpanan Pokok'), findsOneWidget);
+      expect(find.text('Rp. 1.000.000'), findsOneWidget); // ringkasan
+      expect(find.text('50% dari total saldo'), findsOneWidget);
       expect(find.text('Setoran awal sebagai anggota'), findsOneWidget);
-      expect(find.text('50%'), findsOneWidget);
       expect(find.text('Tidak, selama masih anggota aktif'), findsOneWidget);
       expect(find.text('5 Jan 2026'), findsOneWidget);
-      expect(find.text('20 Okt 2026, 09:00'), findsOneWidget);
       expect(find.text('+ Rp. 1.000.000'), findsOneWidget); // mutasi
+      // Baris dobel dan tanggal pembaruan dihapus atas permintaan pengguna
+      // (2026-12-05).
+      for (final label in [
+        'Jenis simpanan',
+        'Saldo saat ini',
+        'Porsi dari total',
+        'Terakhir diperbarui',
+      ]) {
+        expect(find.text(label), findsNothing, reason: label);
+      }
+      expect(find.text('20 Okt 2026, 09:00'), findsNothing);
     });
+
+    testWidgets(
+      'info dalam kartu bergaris; mutasi memakai kartu tab Transaksi; "Lihat semua" ke tab Transaksi',
+      (tester) async {
+        await openDetail(
+          tester,
+          (req) async => page([
+            trxJson(
+              'a',
+              'Setor',
+              1000,
+              '2026-10-20 09:00:00',
+              kategori: 'Pokok',
+            ),
+            trxJson(
+              'b',
+              'Setor',
+              2000,
+              '2026-10-21 09:00:00',
+              kategori: 'Pokok',
+            ),
+          ]),
+          const SaldoRow('Pokok', 3000),
+          1,
+        );
+        expect(find.text('Informasi Simpanan'), findsOneWidget);
+        expect(find.byType(DetailSection), findsOneWidget);
+        expect(find.byType(DetailDivider), findsNWidgets(2)); // antar 3 baris
+        expect(find.byType(TransaksiRow), findsNWidgets(2));
+
+        await tapText(tester, 'Lihat semua');
+        expect(
+          find.textContaining('TUJUAN ${AppRoutes.transaksi}'),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('Sukarela dapat ditarik', (tester) async {
       await openDetail(
@@ -642,10 +983,7 @@ void main() {
       );
       expect(find.text('Ya'), findsOneWidget);
       expect(find.text('Belum ada mutasi untuk simpanan ini.'), findsOneWidget);
-      expect(
-        find.text('-'),
-        findsNWidgets(2),
-      ); // tanpa tanggal tercatat/diperbarui
+      expect(find.text('-'), findsOneWidget); // tanpa tanggal tercatat
     });
 
     testWidgets('galat mutasi → Coba Lagi, informasi saldo tetap tampil', (
@@ -661,7 +999,7 @@ void main() {
       );
       expect(find.text('Mutasi gagal'), findsOneWidget);
       expect(find.text('Coba Lagi'), findsOneWidget);
-      expect(find.text('100%'), findsOneWidget);
+      expect(find.text('100% dari total saldo'), findsOneWidget);
     });
   });
 
@@ -832,15 +1170,175 @@ void main() {
       );
     });
 
-    testWidgets('ajakan simulasi membuka halaman simulasi', (tester) async {
+    testWidgets(
+      'kartu aksi: dua tombol simulasi, masing-masing ke halamannya',
+      (tester) async {
+        put((_) async => jsonResponse(200, {'data': [], 'meta': null}));
+        await pump(tester, const LoanListView());
+        expect(find.text('Simulasi Dana Tunai'), findsOneWidget);
+        expect(find.text('Simulasi Kredit Barang'), findsOneWidget);
+
+        await tapText(tester, 'Simulasi Dana Tunai');
+        expect(Get.currentRoute, AppRoutes.loanSimulation);
+
+        Get.back();
+        await tester.pumpAndSettle();
+        await tapText(tester, 'Simulasi Kredit Barang');
+        expect(Get.currentRoute, AppRoutes.pembiayaanSimulasi);
+      },
+    );
+
+    testWidgets('kartu aksi: ketuk ikon dan tepi atas kotak membuka simulasi', (
+      tester,
+    ) async {
       put((_) async => jsonResponse(200, {'data': [], 'meta': null}));
       await pump(tester, const LoanListView());
-      await tapText(tester, 'Butuh dana?');
+      await expectEveryTileOpens(tester, [
+        AppRoutes.loanSimulation,
+        AppRoutes.pembiayaanSimulasi,
+      ]);
+    });
+
+    testWidgets(
+      'header marun berornamen dan kartu aksi menjorok; latar putih',
+      (tester) async {
+        put((_) async => jsonResponse(200, {'data': [], 'meta': null}));
+        await pump(tester, const LoanListView());
+
+        expect(find.byType(TabPageHeader), findsNothing); // bukan header lama
+        expect(find.byType(MaroonTabHeader), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(MaroonTabHeader),
+            matching: find.text('Pinjaman'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
+          AppColors.surface,
+        );
+
+        // Latar marun yang tampak; kartu menutup 50px terbawahnya.
+        final header = tester.getRect(find.byType(MaroonPattern));
+        final card = tester.getRect(find.byType(ActionCard));
+        expect(card.top, header.bottom - MaroonTabHeader.overlap);
+        expect(card.bottom, greaterThan(header.bottom));
+        expect(card.left, 20);
+        expect(card.right, 400 - 20);
+      },
+    );
+
+    testWidgets('tidak lebih tinggi dari header Simpan', (tester) async {
+      put((_) async => jsonResponse(200, {'data': [], 'meta': null}));
+      await pump(tester, const LoanListView());
+      final height = tester.getSize(find.byType(MaroonPattern)).height;
+      expect(height, lessThanOrEqualTo(MaroonTabHeader.defaultMinHeight));
+      expect(height, greaterThan(MaroonTabHeader.overlap)); // ada ruang judul
+    });
+
+    testWidgets('kartu: sudut 10, status berupa chip berlatar tanpa titik', (
+      tester,
+    ) async {
+      put(
+        (_) async => jsonResponse(200, {
+          'data': [loan('a', 'Menunggu Persetujuan')],
+          'meta': null,
+        }),
+      );
+      await pump(tester, const LoanListView());
+
+      final card = tester.widget<Material>(
+        find
+            .ancestor(
+              of: find.text('Pinjaman Reguler'),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      expect(card.borderRadius, BorderRadius.circular(10));
+      // Bingkai bergaris (Container) harus sama sudutnya dengan Material/riak.
+      final frame = tester.widget<Container>(
+        find
+            .ancestor(
+              of: find.text('Pinjaman Reguler'),
+              matching: find.byWidgetPredicate(
+                (w) =>
+                    w is Container &&
+                    w.decoration is BoxDecoration &&
+                    (w.decoration! as BoxDecoration).border != null,
+              ),
+            )
+            .first,
+      );
       expect(
-        find.textContaining('TUJUAN ${AppRoutes.loanSimulation}'),
-        findsOneWidget,
+        (frame.decoration! as BoxDecoration).borderRadius,
+        BorderRadius.circular(10),
+      );
+
+      expect(find.byType(StatusBadge), findsNothing); // StatusBadge bertitik
+      final label = tester.widget<Text>(find.text('Menunggu'));
+      expect(label.style?.color, BadgeTone.warning.foreground);
+      final chip = tester.widget<Container>(
+        find
+            .ancestor(
+              of: find.text('Menunggu'),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      expect(
+        (chip.decoration as BoxDecoration).color,
+        BadgeTone.warning.background,
       );
     });
+
+    testWidgets('menggulir ke dasar memuat halaman berikutnya', (tester) async {
+      final pages = <String>[];
+      put((req) async {
+        final page = req.url.queryParameters['page']!;
+        pages.add(page);
+        return jsonResponse(200, {
+          'data': page == '1'
+              ? [for (var i = 0; i < 10; i++) loan('p1-$i', 'Disetujui')]
+              : [loan('p2-0', 'Disetujui', nominal: 7000000)],
+          'meta': {
+            'total': 11,
+            'page': int.parse(page),
+            'limit': 10,
+            'totalPages': 2,
+          },
+        });
+      });
+      await pump(tester, const LoanListView(), size: const Size(400, 800));
+      expect(pages, ['1']);
+      expect(find.text('Rp. 7.000.000'), findsNothing);
+
+      await tester.drag(find.byType(ListView).first, const Offset(0, -6000));
+      await tester.pumpAndSettle();
+
+      expect(pages, ['1', '2']);
+      await tester.drag(find.byType(ListView).first, const Offset(0, -6000));
+      await tester.pumpAndSettle();
+      expect(find.text('Rp. 7.000.000'), findsOneWidget);
+      expect(find.text('Muat lebih banyak'), findsNothing); // halaman terakhir
+    });
+
+    testWidgets(
+      'teks besar di layar 320: kartu aksi dan daftar tidak overflow',
+      (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        put(
+          (_) async => jsonResponse(200, {
+            'data': [loan('a', 'Menunggu Persetujuan')],
+            'meta': null,
+          }),
+        );
+        await pump(tester, const LoanListView(), size: const Size(320, 700));
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets('kosong tanpa filter vs kosong dengan filter', (tester) async {
       put((_) async => jsonResponse(200, {'data': [], 'meta': null}));
@@ -965,7 +1463,9 @@ void main() {
       ],
     )..['keterangan_approval'] = 'Disetujui oleh bendahara';
 
-    testWidgets('menampilkan seluruh data pinjaman', (tester) async {
+    testWidgets('tab Ringkasan (awal): seluruh data pinjaman selain jadwal', (
+      tester,
+    ) async {
       await openLoan(
         tester,
         loanJson(),
@@ -976,6 +1476,10 @@ void main() {
       expect(find.text('Rp. 5.000.000'), findsWidgets);
       expect(find.text('1 dari 3 angsuran lunas'), findsOneWidget);
       expect(find.text('Angsuran berikutnya'), findsOneWidget);
+      expect(
+        find.textContaining(RegExp(r'^Terlambat \d+ hari$')),
+        findsOneWidget,
+      );
       // Rincian dana & pembayaran
       expect(find.text('- Rp. 50.000'), findsOneWidget);
       expect(find.text('Rp. 4.950.000'), findsOneWidget);
@@ -996,19 +1500,243 @@ void main() {
       // Dokumen
       expect(find.text('slip.pdf'), findsOneWidget);
       expect(find.text('1,5 KB'), findsOneWidget);
-      // Jadwal
-      expect(find.text('Angsuran ke-1'), findsOneWidget);
+      // Jadwal tidak menumpuk di dasar halaman: baru tampil di tab Jadwal.
+      expect(find.text('Ringkasan'), findsOneWidget);
+      expect(find.text('Jadwal'), findsOneWidget);
+      expect(find.text('Angsuran ke-1'), findsNothing);
+    });
+
+    testWidgets('latar halaman putih, seragam dengan halaman lain', (
+      tester,
+    ) async {
+      await openLoan(
+        tester,
+        loanJson(),
+        (_) async => jsonResponse(200, {'data': detail}),
+      );
+      final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
+      expect(scaffold.backgroundColor, Colors.white);
+    });
+
+    testWidgets('tab Jadwal: tiap angsuran dengan tanggal dan statusnya', (
+      tester,
+    ) async {
+      await openLoan(
+        tester,
+        loanJson(),
+        (_) async => jsonResponse(200, {'data': detail}),
+      );
+      await tapText(tester, 'Jadwal');
+
+      for (final n in [1, 2, 3]) {
+        expect(find.text('Angsuran ke-$n'), findsOneWidget);
+      }
       expect(find.text('Dibayar 18 Nov 2026'), findsOneWidget);
+      expect(find.textContaining('Jatuh tempo'), findsNWidgets(2));
       expect(find.text('Lunas'), findsOneWidget);
-      expect(find.text('Terlambat'), findsOneWidget); // jadwal
+      // Angsuran terlama yang belum lunas sekaligus lewat tempo: "Terlambat",
+      // bukan "Berikutnya".
+      expect(find.text('Terlambat'), findsOneWidget);
+      expect(find.text('Berikutnya'), findsNothing);
       expect(
-        find.textContaining(RegExp(r'^Terlambat \d+ hari$')),
-        findsOneWidget,
-      ); // hero
-      expect(find.text('Belum bayar'), findsOneWidget);
-      expect(
-        find.textContaining('Pokok Rp. 1.000.000 · Bunga Rp. 50.000'),
+        find.descendant(
+          of: find.byType(InstallmentSchedule),
+          matching: find.text('Rp. 1.050.000'),
+        ),
         findsNWidgets(3),
+      );
+      // Isi tab Ringkasan tidak ikut tampil.
+      expect(find.text('Rincian Dana'), findsNothing);
+      expect(find.text('Proses'), findsNothing);
+    });
+
+    testWidgets('kembali ke tab Ringkasan menampilkan rincian lagi', (
+      tester,
+    ) async {
+      await openLoan(
+        tester,
+        loanJson(),
+        (_) async => jsonResponse(200, {'data': detail}),
+      );
+      await tapText(tester, 'Jadwal');
+      await tapText(tester, 'Ringkasan');
+      expect(find.text('Rincian Dana'), findsOneWidget);
+      expect(find.text('Angsuran ke-1'), findsNothing);
+    });
+
+    testWidgets('pilihan tab bertahan saat data dimuat ulang', (tester) async {
+      final c = await openLoan(
+        tester,
+        loanJson(),
+        (_) async => jsonResponse(200, {'data': detail}),
+      );
+      await tapText(tester, 'Jadwal');
+      await c.load();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Angsuran ke-1'), findsOneWidget);
+      expect(find.text('Rincian Dana'), findsNothing);
+    });
+
+    group('baris angsuran', () {
+      final upcoming = loanJson(
+        angsuran: [
+          installmentJson(
+            1,
+            status: 'Lunas',
+            due: '2026-01-20',
+            paidAt: '2026-01-19 09:00:00',
+          ),
+          installmentJson(2, due: '2099-01-20'),
+          installmentJson(3, due: '2099-02-20'),
+        ],
+      );
+
+      Future<void> openSchedule(
+        WidgetTester tester,
+        Map<String, dynamic> data, {
+        Size size = const Size(400, 4000),
+      }) async {
+        await openLoan(
+          tester,
+          loanJson(),
+          (_) async => jsonResponse(200, {'data': data}),
+          size: size,
+        );
+        await tapText(tester, 'Jadwal');
+      }
+
+      Finder highlighted(String title) => find.ancestor(
+        of: find.text(title),
+        matching: find.byWidgetPredicate(
+          (w) => w is Material && w.color == AppColors.alertBackground,
+        ),
+      );
+
+      testWidgets('angsuran berikutnya diberi label dan latar', (tester) async {
+        await openSchedule(tester, upcoming);
+        expect(find.text('Berikutnya'), findsOneWidget);
+        expect(find.text('Terlambat'), findsNothing);
+        expect(highlighted('Angsuran ke-2'), findsOneWidget);
+        expect(highlighted('Angsuran ke-1'), findsNothing);
+        expect(highlighted('Angsuran ke-3'), findsNothing);
+      });
+
+      testWidgets('semua lunas: tanpa angsuran berikutnya dan tanpa latar', (
+        tester,
+      ) async {
+        final paid = loanJson(
+          angsuran: [
+            for (final n in [1, 2])
+              installmentJson(
+                n,
+                status: 'Lunas',
+                due: '2026-0$n-20',
+                paidAt: '2026-0$n-19 09:00:00',
+              ),
+          ],
+        );
+        await openSchedule(tester, paid);
+        expect(find.text('Lunas'), findsNWidgets(2));
+        expect(find.text('Berikutnya'), findsNothing);
+        expect(
+          find.byWidgetPredicate(
+            (w) => w is Material && w.color == AppColors.alertBackground,
+          ),
+          findsNothing,
+        );
+      });
+
+      testWidgets('pokok dan bunga tersembunyi sampai barisnya diketuk', (
+        tester,
+      ) async {
+        await openSchedule(tester, upcoming);
+        const rincian = 'Pokok Rp. 1.000.000 · Bunga Rp. 50.000';
+        expect(find.text(rincian), findsNothing);
+
+        await tapText(tester, 'Angsuran ke-3');
+        expect(find.text(rincian), findsOneWidget);
+
+        await tapText(tester, 'Angsuran ke-2');
+        expect(find.text(rincian), findsNWidgets(2)); // baris lain tetap
+
+        await tapText(tester, 'Angsuran ke-3');
+        expect(find.text(rincian), findsOneWidget);
+      });
+
+      testWidgets('pembaca layar: label lengkap, bisa diketuk, tahu terbuka', (
+        tester,
+      ) async {
+        final handle = tester.ensureSemantics();
+        await openSchedule(tester, upcoming);
+
+        expect(
+          find.bySemanticsLabel(
+            'Angsuran ke-1, dibayar 19 jan 2026, Rp. 1.050.000, lunas',
+          ),
+          findsOneWidget,
+        );
+        final row3 = find.semantics.byLabel(RegExp(r'^Angsuran ke-3, '));
+        expect(
+          row3.evaluate().single,
+          containsSemantics(
+            isButton: true,
+            hasTapAction: true,
+            hasExpandedState: true,
+            isExpanded: false,
+          ),
+        );
+
+        tester.semantics.tap(row3);
+        await tester.pump();
+        expect(
+          row3.evaluate().single,
+          containsSemantics(
+            hasExpandedState: true,
+            isExpanded: true,
+            label:
+                'Angsuran ke-3, jatuh tempo 20 feb 2099, Rp. 1.050.000, '
+                'belum bayar, pokok rp. 1.000.000 · bunga rp. 50.000',
+          ),
+        );
+        handle.dispose();
+      });
+
+      testWidgets('status terlambat terbaca di label pembaca layar', (
+        tester,
+      ) async {
+        final handle = tester.ensureSemantics();
+        await openSchedule(
+          tester,
+          loanJson(angsuran: [installmentJson(1, due: '2020-01-01')]),
+        );
+        expect(
+          find.bySemanticsLabel(RegExp(r'^Angsuran ke-1, .*, terlambat$')),
+          findsOneWidget,
+        );
+        handle.dispose();
+      });
+
+      testWidgets(
+        '12 angsuran ringkas: tiap baris jauh lebih rendah dari kartu lama',
+        (tester) async {
+          final many = loanJson(
+            angsuran: [
+              for (var n = 1; n <= 12; n++)
+                installmentJson(
+                  n,
+                  due: '2099-${n.toString().padLeft(2, '0')}-20',
+                ),
+            ],
+          );
+          // Lebar 900: teks tidak terbungkus, jadi tinggi baris murni dari tata letak.
+          await openSchedule(tester, many, size: const Size(900, 4000));
+          final height = tester
+              .getSize(find.byType(InstallmentSchedule))
+              .height;
+          // Kartu lama ±100 px per angsuran (≈ 1.200 px untuk 12).
+          expect(height, lessThan(12 * 72));
+        },
       );
     });
 
@@ -1033,11 +1761,12 @@ void main() {
         waiting,
         (_) async => jsonResponse(200, {'data': waiting}),
       );
+      expect(find.text('Angsuran berikutnya'), findsNothing);
+      await tapText(tester, 'Jadwal');
       expect(
         find.text('Jadwal angsuran tersedia setelah pinjaman disetujui.'),
         findsOneWidget,
       );
-      expect(find.text('Angsuran berikutnya'), findsNothing);
     });
 
     testWidgets('disetujui tetapi jadwal kosong: pesan belum tersedia', (
@@ -1049,6 +1778,7 @@ void main() {
         approved,
         (_) async => jsonResponse(200, {'data': approved}),
       );
+      await tapText(tester, 'Jadwal');
       expect(find.text('Jadwal angsuran belum tersedia.'), findsOneWidget);
     });
 
@@ -1065,8 +1795,9 @@ void main() {
               })
             : jsonResponse(200, {'data': detail}),
       );
-      expect(find.text('Jadwal gagal'), findsOneWidget);
       expect(find.text('Rp. 4.950.000'), findsOneWidget);
+      await tapText(tester, 'Jadwal');
+      expect(find.text('Jadwal gagal'), findsOneWidget);
       fail = false;
       await tapText(tester, 'Coba Lagi');
       expect(find.text('Angsuran ke-1'), findsOneWidget);
@@ -1074,10 +1805,11 @@ void main() {
 
     testWidgets('data kosong total tidak crash', (tester) async {
       await openLoan(tester, {}, (_) async => jsonResponse(200, {'data': {}}));
+      await tapText(tester, 'Jadwal');
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('layar sempit tidak overflow dengan jadwal penuh', (
+    testWidgets('layar sempit tidak overflow: kedua tab, baris dibuka', (
       tester,
     ) async {
       await openLoan(
@@ -1086,6 +1818,12 @@ void main() {
         (_) async => jsonResponse(200, {'data': detail}),
         size: const Size(320, 4000),
       );
+      expect(tester.takeException(), isNull);
+      await tapText(tester, 'Jadwal');
+      for (final n in [1, 2, 3]) {
+        await tapText(tester, 'Angsuran ke-$n');
+      }
+      expect(find.textContaining('Pokok Rp. 1.000.000'), findsNWidgets(3));
       expect(tester.takeException(), isNull);
     });
   });

@@ -3,7 +3,8 @@ import '../theme/app_colors.dart';
 import '../theme/text_styles.dart';
 
 /// Baris chip filter yang bisa digeser mendatar. Chip terpilih diisi marun
-/// dan diberi tanda centang, jadi pilihan tidak hanya dibedakan lewat warna.
+/// penuh dengan teks putih (tanpa ikon centang, jadi lebar chip tidak berubah
+/// saat dipilih); pembaca layar tetap mendengar keadaan terpilih.
 class FilterChipBar extends StatelessWidget {
   const FilterChipBar({
     super.key,
@@ -31,42 +32,34 @@ class FilterChipBar extends StatelessWidget {
             button: true,
             selected: selected,
             label: labels[i],
+            // Isi chip disembunyikan dari pembaca layar, jadi aksi ketuk
+            // InkWell ikut hilang: pasang di sini.
+            onTap: () => onSelected(i),
             excludeSemantics: true,
             child: Center(
               child: Material(
                 color: selected ? AppColors.primary : Colors.white,
-                shape: StadiumBorder(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
                   side: BorderSide(
                     color: selected ? AppColors.primary : AppColors.border,
                   ),
                 ),
                 child: InkWell(
-                  customBorder: const StadiumBorder(),
+                  borderRadius: BorderRadius.circular(8),
                   onTap: () => onSelected(i),
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 40),
+                    constraints: const BoxConstraints(minHeight: 38),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (selected) ...[
-                            const Icon(
-                              Icons.check,
-                              size: 16,
-                              color: Colors.white,
-                            ),
-                            const SizedBox(width: 6),
-                          ],
-                          Text(
-                            labels[i],
-                            style: AppTextStyles.poppinsBodyMedium.copyWith(
-                              color: selected
-                                  ? Colors.white
-                                  : AppColors.textDark,
-                            ),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: Center(
+                        widthFactor: 1,
+                        child: Text(
+                          labels[i],
+                          style: AppTextStyles.poppinsBodyMedium.copyWith(
+                            color: selected ? Colors.white : AppColors.textDark,
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),

@@ -1,19 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import '../../../core/components/pin_confirm_sheet.dart';
+import '../../../core/components/confirm_sheet.dart';
 import '../../../core/errors/api_exception.dart';
 import '../../../core/utils/app_utils.dart';
 import '../../../core/utils/photo_attachment_mixin.dart';
-import '../../../core/utils/pin_confirm_mixin.dart';
 import '../../../routes/app_pages.dart';
 import '../../../services/pembiayaan_service.dart';
+import '../../pin_entry/controllers/pin_entry_controller.dart';
+import '../../pin_entry/models/pin_request.dart';
 import '../dto/pengajuan_pembiayaan_dto.dart';
+import '../models/pembiayaan_record.dart';
 import '../models/pembiayaan_simulasi.dart';
 import '../views/pengajuan_pembiayaan_view.dart' show PembiayaanConfirmSheet;
 
 /// Data barang untuk pengajuan kredit, dari hasil simulasi.
 class PengajuanPembiayaanController extends GetxController
-    with PinConfirmMixin, PhotoAttachmentMixin {
+    with PhotoAttachmentMixin {
   /// [pickImage] bisa diganti di tes; bawaannya membuka kamera/galeri.
   PengajuanPembiayaanController({
     required this.service,
@@ -68,44 +70,49 @@ class PengajuanPembiayaanController extends GetxController
   void review() {
     if (simulation == null || !validateFields()) return;
     FocusManager.instance.primaryFocus?.unfocus();
-    pinC.clear();
-    pinError.value = null;
-    PinConfirmSheet.show(PembiayaanConfirmSheet(controller: this));
+    ConfirmSheet.show(PembiayaanConfirmSheet(controller: this));
   }
 
-  Future<void> submit() async {
-    final sim = simulation;
-    if (sim == null || !validateFields() || !validatePin()) return;
-    FocusManager.instance.primaryFocus?.unfocus();
+  /// "Lanjutkan" di lembar konfirmasi: layar PIN mengirim pengajuan.
+  /// Galat per kolom dari server → lembar ditutup agar kolomnya terlihat.
+  Future<void> confirm() async {
+    if (simulation == null || !validateFields()) return;
+    final created = await PinEntryController.open(
+      PinRequest<PembiayaanRecord>(
+        description: 'Ajukan kredit ${merkC.text.trim()} ${tipeC.text.trim()}'
+            .trim(),
+        loadingMessage: 'Mengirim pengajuan...',
+        errorTitle: 'Pengajuan gagal',
+        submit: submitWithPin,
+      ),
+    );
+    if (created == null) {
+      if (fieldErrors.isNotEmpty) Get.until((route) => route is PageRoute);
+      return;
+    }
+    AppUtils.showSuccess('Pengajuan kredit terkirim');
+    // Ke tab Pinjam segmen Kredit Barang: pengajuan baru ada di paling atas.
+    Get.offAllNamed(AppRoutes.loanList, arguments: true);
+  }
 
+  /// Dipanggil layar PIN. Hanya setelah [confirm] memvalidasi isian.
+  Future<PembiayaanRecord> submitWithPin(String pin) async {
     final dto = PengajuanPembiayaanDto(
-      simulasi: sim.input,
+      simulasi: simulation!.input,
       jenisBarang: jenisC.text,
       merk: merkC.text,
       tipeModel: tipeC.text,
       namaDealer: dealerC.text,
       namaPenjual: sellerC.text,
-      pin: pinC.text,
+      pin: pin,
       dokumen: photoFiles(),
     );
-    final created = await runPinAction(
-      () async {
-        try {
-          return await service.submit(dto);
-        } on ApiException catch (e) {
-          if (e.fieldErrors.isNotEmpty) fieldErrors.assignAll(e.fieldErrors);
-          rethrow;
-        }
-      },
-      message: 'Mengirim pengajuan...',
-      errorTitle: 'Pengajuan gagal',
-    );
-    if (created == null) return;
-
-    pinC.clear();
-    AppUtils.showSuccess('Pengajuan kredit terkirim');
-    // Ke tab Pinjam segmen Kredit Barang: pengajuan baru ada di paling atas.
-    Get.offAllNamed(AppRoutes.loanList, arguments: true);
+    try {
+      return await service.submit(dto);
+    } on ApiException catch (e) {
+      if (e.fieldErrors.isNotEmpty) fieldErrors.assignAll(e.fieldErrors);
+      rethrow;
+    }
   }
 
   @override

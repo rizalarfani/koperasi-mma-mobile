@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import '../../../core/components/action_card.dart';
 import '../../../core/components/app_bottom_nav.dart';
 import '../../../core/components/app_shimmer.dart';
 import '../../../core/components/error_retry_view.dart';
 import '../../../core/components/filter_chip_bar.dart';
+import '../../../core/components/maroon_tab_header.dart';
 import '../../../core/components/segmented_switch.dart';
 import '../../../core/components/status_badge.dart';
-import '../../../core/components/tab_page_header.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/text_styles.dart';
 import '../../../core/utils/app_utils.dart';
@@ -27,7 +28,9 @@ BadgeTone loanTone(LoanStatus s) => switch (s) {
   LoanStatus.lainnya => BadgeTone.neutral,
 };
 
-/// Tab Pinjam: ajakan simulasi + riwayat pengajuan pinjaman.
+/// Tab Pinjam: header marun berornamen, kartu aksi simulasi (Dana Tunai dan
+/// Kredit Barang) yang menjorok dari header, segmen, filter status, lalu
+/// riwayat pengajuan.
 class LoanListView extends GetView<LoanListController> {
   const LoanListView({super.key});
 
@@ -41,11 +44,14 @@ class LoanListView extends GetView<LoanListController> {
     LoanStatus.lunas,
   ];
 
+  /// Lebih rendah dari header Simpan (192): hanya judul dan satu baris.
+  static const _headerHeight = 150.0;
+
   @override
   Widget build(BuildContext context) {
     final c = controller;
     return Scaffold(
-      backgroundColor: AppColors.pageTint,
+      backgroundColor: AppColors.surface, // putih, sama dengan Home
       bottomNavigationBar: const AppBottomNav(currentIndex: 2),
       body: Obx(() {
         final goods = c.showPembiayaan.value;
@@ -59,86 +65,112 @@ class LoanListView extends GetView<LoanListController> {
               if (n.metrics.extentAfter < 240) (p?.loadMore ?? c.loadMore)();
               return false;
             },
-            child: CustomScrollView(
+            child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              slivers: [
-                SliverToBoxAdapter(
-                  child: TabPageHeader(
-                    title: 'Pinjaman',
-                    child: goods
-                        ? _SimulationCta(
-                            title: 'Butuh barang?',
-                            subtitle:
-                                'Simulasikan kredit barang dan lihat angsurannya',
-                            onTap: () =>
-                                Get.toNamed(AppRoutes.pembiayaanSimulasi),
-                          )
-                        : _SimulationCta(
-                            title: 'Butuh dana?',
-                            subtitle:
-                                'Simulasikan pinjaman dan lihat angsurannya',
+              padding: EdgeInsets.zero,
+              children: [
+                MaroonTabHeader(
+                  title: 'Pinjaman',
+                  minHeight: _headerHeight,
+                  child: Text(
+                    'Simulasikan, ajukan, dan pantau pinjaman',
+                    style: AppTextStyles.poppinsBody.copyWith(
+                      color: Colors.white70,
+                    ),
+                  ),
+                ),
+                // Kartu aksi berada di kotak layoutnya sendiri; latar header yang
+                // menjulur ke belakangnya (lihat [MaroonTabHeader]).
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: ActionCard(
+                        items: [
+                          ActionCardItem(
+                            label: 'Simulasi Dana Tunai',
+                            icon: const Icon(
+                              Icons.payments_outlined,
+                              size: 28,
+                              color: AppColors.primary,
+                            ),
                             onTap: () => Get.toNamed(AppRoutes.loanSimulation),
                           ),
-                  ),
-                ),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                    child: SegmentedSwitch<bool>(
-                      options: const [
-                        (false, 'Dana Tunai'),
-                        (true, 'Kredit Barang'),
-                      ],
-                      selected: goods,
-                      onChanged: (v) => c.showPembiayaan.value = v,
-                    ),
-                  ),
-                ),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Obx(
-                      () => FilterChipBar(
-                        labels: [for (final f in _filters) f?.label ?? 'Semua'],
-                        selectedIndex: _filters.indexOf(
-                          p == null ? c.status.value : p.status.value,
-                        ),
-                        onSelected: (i) =>
-                            (p?.setStatus ?? c.setStatus)(_filters[i]),
+                          ActionCardItem(
+                            label: 'Simulasi Kredit Barang',
+                            icon: const Icon(
+                              Icons.shopping_bag_outlined,
+                              size: 28,
+                              color: AppColors.primary,
+                            ),
+                            onTap: () =>
+                                Get.toNamed(AppRoutes.pembiayaanSimulasi),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                ),
-                Obx(
-                  () => p == null
-                      ? _body<LoanRecord>(
-                          c,
-                          filtered: c.status.value != null,
-                          emptyTitle: 'Belum ada pengajuan pinjaman',
-                          filteredTitle: 'Tidak ada pinjaman dengan status ini',
-                          card: (r) => _LoanCard(
-                            record: r,
-                            onTap: () =>
-                                Get.toNamed(AppRoutes.loanDetail, arguments: r),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+                      child: SegmentedSwitch<bool>(
+                        options: const [
+                          (false, 'Dana Tunai'),
+                          (true, 'Kredit Barang'),
+                        ],
+                        selected: goods,
+                        onChanged: (v) => c.showPembiayaan.value = v,
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Obx(
+                        () => FilterChipBar(
+                          labels: [
+                            for (final f in _filters) f?.label ?? 'Semua',
+                          ],
+                          selectedIndex: _filters.indexOf(
+                            p == null ? c.status.value : p.status.value,
                           ),
-                        )
-                      : _body<PembiayaanRecord>(
-                          p,
-                          filtered: p.status.value != null,
-                          emptyTitle: 'Belum ada pengajuan kredit barang',
-                          filteredTitle:
-                              'Tidak ada kredit barang dengan status ini',
-                          card: (r) => _LoanCard(
-                            record: r.loan,
-                            title: r.title,
-                            onTap: () => Get.toNamed(
-                              AppRoutes.pembiayaanDetail,
-                              arguments: r,
-                            ),
-                          ),
+                          onSelected: (i) =>
+                              (p?.setStatus ?? c.setStatus)(_filters[i]),
                         ),
+                      ),
+                    ),
+                    Obx(
+                      () => p == null
+                          ? _body<LoanRecord>(
+                              c,
+                              filtered: c.status.value != null,
+                              emptyTitle: 'Belum ada pengajuan pinjaman',
+                              filteredTitle:
+                                  'Tidak ada pinjaman dengan status ini',
+                              card: (r) => _LoanCard(
+                                record: r,
+                                onTap: () => Get.toNamed(
+                                  AppRoutes.loanDetail,
+                                  arguments: r,
+                                ),
+                              ),
+                            )
+                          : _body<PembiayaanRecord>(
+                              p,
+                              filtered: p.status.value != null,
+                              emptyTitle: 'Belum ada pengajuan kredit barang',
+                              filteredTitle:
+                                  'Tidak ada kredit barang dengan status ini',
+                              card: (r) => _LoanCard(
+                                record: r.loan,
+                                title: r.title,
+                                onTap: () => Get.toNamed(
+                                  AppRoutes.pembiayaanDetail,
+                                  arguments: r,
+                                ),
+                              ),
+                            ),
+                    ),
+                    const SizedBox(height: 24),
+                  ],
                 ),
-                const SliverToBoxAdapter(child: SizedBox(height: 24)),
               ],
             ),
           ),
@@ -157,30 +189,24 @@ class LoanListView extends GetView<LoanListController> {
     final list = c.items.toList();
     if (list.isEmpty) {
       if (c.isLoading.value) {
-        return const SliverPadding(
+        return const Padding(
           padding: EdgeInsets.fromLTRB(20, 16, 20, 0),
-          sliver: SliverToBoxAdapter(
-            child: AppShimmer(child: ShimmerList(itemCount: 3)),
-          ),
+          child: AppShimmer(child: ShimmerList(itemCount: 3)),
         );
       }
       final error = c.error.value;
       if (error != null) {
-        return SliverToBoxAdapter(
-          child: ErrorRetryView(message: error, onRetry: c.load),
-        );
+        return ErrorRetryView(message: error, onRetry: c.load);
       }
-      return SliverToBoxAdapter(
-        child: _Empty(
-          filtered: filtered,
-          title: filtered ? filteredTitle : emptyTitle,
-        ),
+      return _Empty(
+        filtered: filtered,
+        title: filtered ? filteredTitle : emptyTitle,
       );
     }
-    return SliverPadding(
+    return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-      sliver: SliverList(
-        delegate: SliverChildListDelegate([
+      child: Column(
+        children: [
           for (final item in list) ...[card(item), const SizedBox(height: 12)],
           if (c.isLoadingMore.value)
             const Padding(
@@ -203,65 +229,7 @@ class LoanListView extends GetView<LoanListController> {
                 child: const Text('Muat lebih banyak'),
               ),
             ),
-        ]),
-      ),
-    );
-  }
-}
-
-class _SimulationCta extends StatelessWidget {
-  const _SimulationCta({
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: AppColors.alertBackground,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  Icons.calculate_outlined,
-                  color: AppColors.primary,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: AppTextStyles.poppinsBodySemiBold),
-                    Text(
-                      subtitle,
-                      style: AppTextStyles.poppinsCaption.copyWith(
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(Icons.chevron_right, color: AppColors.primary),
-            ],
-          ),
-        ),
+        ],
       ),
     );
   }
@@ -280,14 +248,14 @@ class _LoanCard extends StatelessWidget {
     final status = record.status;
     return Material(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(10),
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(10),
         onTap: onTap,
         child: Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(10),
             border: Border.all(color: AppColors.listDivider),
           ),
           child: Column(
@@ -306,7 +274,7 @@ class _LoanCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 140),
-                    child: StatusBadge(
+                    child: _StatusChip(
                       label: status == LoanStatus.lainnya
                           ? (record.statusPengajuan ?? status.label)
                           : status.badgeLabel,
@@ -356,6 +324,33 @@ class _LoanCard extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Status berupa chip berlatar warna, cukup teks (tanpa titik penanda).
+class _StatusChip extends StatelessWidget {
+  const _StatusChip({required this.label, required this.tone});
+  final String label;
+  final BadgeTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      decoration: BoxDecoration(
+        color: tone.background,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: AppTextStyles.poppinsCaption.copyWith(
+          color: tone.foreground,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );

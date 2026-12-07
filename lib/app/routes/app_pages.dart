@@ -64,6 +64,8 @@ import '../modules/loan/bindings/pengajuan_pembiayaan_binding.dart';
 import '../modules/loan/views/pembiayaan_detail_view.dart';
 import '../modules/loan/bindings/pembiayaan_detail_binding.dart';
 
+import '../modules/pin_entry/bindings/pin_entry_binding.dart';
+import '../modules/pin_entry/views/pin_entry_view.dart';
 import '../modules/simpanan/views/simpanan_view.dart';
 import '../modules/simpanan/bindings/simpanan_binding.dart';
 import '../modules/simpanan/views/simpanan_detail_view.dart';
@@ -197,6 +199,12 @@ class AppPages {
       name: AppRoutes.transactionPin,
       page: () => const TransactionPinView(),
       binding: TransactionPinBinding(),
+    ),
+    GetPage(
+      name: AppRoutes.pinEntry,
+      page: () => const PinEntryView(),
+      binding: PinEntryBinding(),
+      fullscreenDialog: true,
     ),
     GetPage(
       name: AppRoutes.profile,
